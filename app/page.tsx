@@ -80,24 +80,21 @@ export default function Home() {
   ), [patients, query]);
 
   function openPatient(patient: Patient) {
-    setOpenPatientTabs((current) => {
-      if (!current.some((item) => item.id === patient.id) && current.length >= 5) {
-        notify("You can keep a maximum of five patient profiles open. Close a tab to open another.");
-        return current;
-      }
-      return current.some((item) => item.id === patient.id) ? current : [...current, patient];
-    });
+    const alreadyOpen = openPatientTabs.some((item) => item.id === patient.id);
+    if (!alreadyOpen && openPatientTabs.length >= 5) {
+      notify("You can keep a maximum of five patient profiles open. Close a tab to open another.");
+      return;
+    }
+    if (!alreadyOpen) setOpenPatientTabs((current) => [...current, patient]);
     setSelectedPatient(patient);
     setPatientRecordTab("Summary");
     setActive("Patients");
   }
 
   function closePatientTab(patientId: string) {
-    setOpenPatientTabs((current) => {
-      const next = current.filter((patient) => patient.id !== patientId);
-      if (selectedPatient?.id === patientId) setSelectedPatient(next[next.length - 1] || null);
-      return next;
-    });
+    const next = openPatientTabs.filter((patient) => patient.id !== patientId);
+    setOpenPatientTabs(next);
+    if (selectedPatient?.id === patientId) setSelectedPatient(next[next.length - 1] || null);
   }
 
   function notify(message: string) {
