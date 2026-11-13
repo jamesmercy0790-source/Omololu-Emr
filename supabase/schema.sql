@@ -41,6 +41,7 @@ create table public.patients (
   category public.patient_category not null default 'individual',
   family_group_id uuid references public.family_groups(id) on delete restrict,
   family_suffix text,
+  family_relationship text check (family_relationship in ('father','mother','son','daughter','child','guardian','other') or family_relationship is null),
   full_name text not null,
   date_of_birth date,
   gender text,
@@ -57,6 +58,10 @@ create table public.patients (
   constraint family_membership_consistent check (
     (category = 'individual' and family_group_id is null and family_suffix is null)
     or (category = 'family' and family_group_id is not null and family_suffix is not null)
+  ),
+  constraint family_relationship_consistent check (
+    (category = 'individual' and family_relationship is null)
+    or (category = 'family' and family_relationship is not null)
   )
 );
 create unique index patients_family_suffix_unique
