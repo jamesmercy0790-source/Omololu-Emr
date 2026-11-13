@@ -15,20 +15,9 @@ type Patient = {
   lastVisit: string; initials: string;
 };
 
-const initialPatients: Patient[] = [
-  { id: "4364-523a", name: "Adebayo Johnson", age: 52, gender: "Male", phone: "+234 803 000 1122", category: "Family", status: "Active", lastVisit: "12 Nov 2026", initials: "AJ" },
-  { id: "4364-523b", name: "Adebayo Folake", age: 47, gender: "Female", phone: "+234 803 000 1123", category: "Family", status: "Active", lastVisit: "12 Nov 2026", initials: "AF" },
-  { id: "4364-523c", name: "Adebayo David", age: 18, gender: "Male", phone: "+234 803 000 1124", category: "Family", status: "Review", lastVisit: "08 Nov 2026", initials: "AD" },
-  { id: "OH-002184", name: "Grace Oluwatoyin", age: 34, gender: "Female", phone: "+234 806 111 2200", category: "Individual", status: "Active", lastVisit: "11 Nov 2026", initials: "GO" },
-  { id: "OH-002183", name: "Samuel Adekunle", age: 61, gender: "Male", phone: "+234 809 333 4411", category: "Individual", status: "Active", lastVisit: "10 Nov 2026", initials: "SA" },
-];
+const initialPatients: Patient[] = [];
 
-const appointments = [
-  { time: "09:00 AM", name: "Grace Oluwatoyin", type: "Follow-up consultation", doctor: "Dr. Omololu", status: "Checked in" },
-  { time: "10:30 AM", name: "Adebayo Johnson", type: "General consultation", doctor: "Dr. Omololu", status: "Confirmed" },
-  { time: "11:15 AM", name: "Samuel Adekunle", type: "Blood pressure review", doctor: "Dr. Omololu", status: "Confirmed" },
-  { time: "01:00 PM", name: "Adebayo Folake", type: "Routine check-up", doctor: "Dr. Omololu", status: "Pending" },
-];
+const appointments: { time: string; name: string; type: string; doctor: string; status: string }[] = [];
 
 const navGroups = [
   { label: "WORKSPACE", items: [
@@ -61,10 +50,12 @@ export default function Home() {
   const [active, setActive] = useState("Overview");
   const [patients, setPatients] = useState(initialPatients);
   const [query, setQuery] = useState("");
-  const [modal, setModal] = useState<"patient" | "lab" | "staff" | null>(null);
+  const [modal, setModal] = useState<"patient" | "staff" | null>(null);
   const [toast, setToast] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [openPatientTabs, setOpenPatientTabs] = useState<Patient[]>([]);
+  const [labUploads, setLabUploads] = useState<Record<string, string[]>>({});
   const [patientRecordTab, setPatientRecordTab] = useState("Summary");
   const [clinicalNote, setClinicalNote] = useState("");
   const [diagnosisText, setDiagnosisText] = useState("");
@@ -89,6 +80,27 @@ export default function Home() {
   const filteredPatients = useMemo(() => patients.filter((patient) =>
     [patient.name, patient.id, patient.phone].some((value) => value.toLowerCase().includes(query.toLowerCase()))
   ), [patients, query]);
+
+  function openPatient(patient: Patient) {
+    setOpenPatientTabs((current) => {
+      if (!current.some((item) => item.id === patient.id) && current.length >= 5) {
+        notify("You can keep a maximum of five patient profiles open. Close a tab to open another.");
+        return current;
+      }
+      return current.some((item) => item.id === patient.id) ? current : [...current, patient];
+    });
+    setSelectedPatient(patient);
+    setPatientRecordTab("Summary");
+    setActive("Patients");
+  }
+
+  function closePatientTab(patientId: string) {
+    setOpenPatientTabs((current) => {
+      const next = current.filter((patient) => patient.id !== patientId);
+      if (selectedPatient?.id === patientId) setSelectedPatient(next[next.length - 1] || null);
+      return next;
+    });
+  }
 
   function notify(message: string) {
     setToast(message);
@@ -177,6 +189,7 @@ export default function Home() {
           </div>
         </header>
 
+        {openPatientTabs.length > 0 && <div className="open-patient-tabs" role="tablist" aria-label="Open patient profiles">{openPatientTabs.map((patient) => <div key={patient.id} className={`open-patient-tab ${selectedPatient?.id === patient.id ? "active" : ""}`}><button role="tab" aria-selected={selectedPatient?.id === patient.id} onClick={() => {setSelectedPatient(patient);setActive("Patients");}}><span className="tab-avatar">{patient.initials}</span><span className="tab-patient-name">{patient.name}</span></button><button className="tab-close" aria-label={`Close ${patient.name}`} onClick={() => closePatientTab(patient.id)}><X size={13}/></button></div>)}</div>}
         <div className="main-content">
           <div className="page-heading">
             <div>
@@ -195,16 +208,16 @@ export default function Home() {
 
           {active === "Overview" && <>
             <div className="stats-grid">
-              <div className="stat-card"><div className="stat-top">Total patients <span className="stat-icon"><Users size={16}/></span></div><div className="stat-value">248</div><div className="stat-foot"><span>+12</span> registered this month</div></div>
-              <div className="stat-card"><div className="stat-top">Appointments today <span className="stat-icon"><CalendarDays size={16}/></span></div><div className="stat-value">06</div><div className="stat-foot"><span>4 confirmed</span> · 2 awaiting</div></div>
-              <div className="stat-card"><div className="stat-top">Lab results <span className="stat-icon"><FlaskConical size={16}/></span></div><div className="stat-value">14</div><div className="stat-foot">Uploaded this month</div></div>
-              <div className="stat-card"><div className="stat-top">Records updated <span className="stat-icon"><FileText size={16}/></span></div><div className="stat-value">32</div><div className="stat-foot">During the last 7 days</div></div>
+              <div className="stat-card"><div className="stat-top">Total patients <span className="stat-icon"><Users size={16}/></span></div><div className="stat-value">{patients.length}</div><div className="stat-foot">Registered patients</div></div>
+              <div className="stat-card"><div className="stat-top">Appointments today <span className="stat-icon"><CalendarDays size={16}/></span></div><div className="stat-value">{appointments.length.toString().padStart(2,"0")}</div><div className="stat-foot">Scheduled appointments</div></div>
+              <div className="stat-card"><div className="stat-top">Lab results <span className="stat-icon"><FlaskConical size={16}/></span></div><div className="stat-value">{Object.values(labUploads).reduce((total, files) => total + files.length, 0)}</div><div className="stat-foot">Selected in this session</div></div>
+              <div className="stat-card"><div className="stat-top">Records updated <span className="stat-icon"><FileText size={16}/></span></div><div className="stat-value">0</div><div className="stat-foot">No records yet</div></div>
             </div>
             <div className="content-grid">
               <section className="panel">
                 <div className="panel-head"><div><div className="panel-title">Recent patients</div><div className="panel-sub">Recently accessed patient profiles</div></div><button className="text-link" onClick={() => setActive("Patients")}>View all <ArrowRight size={12} style={{verticalAlign:"middle"}}/></button></div>
                 <div className="table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Card number</th><th>Last visit</th><th>Status</th></tr></thead><tbody>
-                  {patients.slice(0,4).map((p) => <tr key={p.id} onClick={() => {setSelectedPatient(p);setActive("Patients");}} style={{cursor:"pointer"}}><td><div className="patient-cell"><div className="tiny-avatar">{p.initials}</div><div><strong>{p.name}</strong><small>{p.age} yrs · {p.gender}</small></div></div></td><td>{p.id}</td><td>{p.lastVisit}</td><td><StatusPill>{p.status}</StatusPill></td></tr>)}
+                  {patients.slice(0,4).map((p) => <tr key={p.id} onClick={() => openPatient(p)} style={{cursor:"pointer"}}><td><div className="patient-cell"><div className="tiny-avatar">{p.initials}</div><div><strong>{p.name}</strong><small>{p.age} yrs · {p.gender}</small></div></div></td><td>{p.id}</td><td>{p.lastVisit}</td><td><StatusPill>{p.status}</StatusPill></td></tr>)}
                 </tbody></table></div>
               </section>
               <div style={{display:"grid",gap:16,alignContent:"start"}}>
@@ -217,11 +230,11 @@ export default function Home() {
                   </div>
                 </section>
                 <section className="panel"><div className="panel-head"><div><div className="panel-title">Today's schedule</div><div className="panel-sub">Next appointments</div></div><button className="text-link" onClick={() => setActive("Appointments")}>See all</button></div>
-                  <div className="activity-list">{appointments.slice(0,3).map((a) => <div className="activity-item" key={a.time}><div className="activity-icon"><Clock3 size={14}/></div><div style={{minWidth:0,flex:1}}><div className="activity-copy"><strong>{a.name}</strong> · {a.type}</div><div className="activity-time">{a.time} · {a.status}</div></div></div>)}</div>
+                  <div className="record-empty-state"><CalendarDays size={22}/><p>No appointments have been added yet.</p></div>
                 </section>
               </div>
             </div>
-            <div className="notice section-gap"><strong>DEMONSTRATION MODE:</strong> This workspace currently displays sample data. Supabase authentication, database writes, file storage and email delivery will be connected after the API configuration stage.</div>
+            <div className="notice section-gap">No sample patient or clinical records are preloaded. Register a patient to begin building the medical records.</div>
           </>}
 
           {active === "Patients" && <>
@@ -263,7 +276,7 @@ export default function Home() {
                   </div>}
                   {patientRecordTab === "Diagnoses" && <div className="record-content"><div className="record-section-heading"><div><h3>Diagnoses & problem list</h3><p>Record and review the patient's clinical diagnoses</p></div></div><div className="record-info-card note-editor"><label htmlFor="diagnosis-input">Add diagnosis</label><div className="inline-entry"><input id="diagnosis-input" className="form-control" value={diagnosisText} onChange={e=>setDiagnosisText(e.target.value)} placeholder="Enter diagnosis or clinical condition"/><button className="btn btn-primary" onClick={()=>{if(!diagnosisText.trim()){notify("Enter a diagnosis first.");return;}setSavedDiagnoses(v=>[diagnosisText.trim(),...v]);setDiagnosisText("");notify("Diagnosis added to the demonstration record.");}}><Plus size={14}/> Add</button></div></div><div className="record-info-card record-timeline"><div className="record-card-title">Recorded diagnoses</div>{savedDiagnoses.length?savedDiagnoses.map((d,i)=><div className="record-list-row" key={i}><HeartPulse size={16}/><span>{d}</span><StatusPill>Active</StatusPill></div>):<div className="record-empty-state">No diagnosis has been recorded.</div>}</div></div>}
                   {patientRecordTab === "Medication" && <div className="record-content"><div className="record-section-heading"><div><h3>Medication & prescriptions</h3><p>Medication prescribed for this patient</p></div></div><div className="record-info-card note-editor"><label htmlFor="prescription-input">Add prescription entry</label><div className="inline-entry"><input id="prescription-input" className="form-control" value={prescriptionText} onChange={e=>setPrescriptionText(e.target.value)} placeholder="Medication, dosage and frequency"/><button className="btn btn-primary" onClick={()=>{if(!prescriptionText.trim()){notify("Enter medication details first.");return;}setSavedPrescriptions(v=>[prescriptionText.trim(),...v]);setPrescriptionText("");notify("Prescription entry saved in this demo.");}}><Plus size={14}/> Add</button></div></div><div className="record-info-card record-timeline"><div className="record-card-title">Prescription history</div>{savedPrescriptions.length?savedPrescriptions.map((d,i)=><div className="record-list-row" key={i}><ClipboardList size={16}/><span>{d}</span><StatusPill>Recorded</StatusPill></div>):<div className="record-empty-state">No prescriptions have been recorded.</div>}</div></div>}
-                  {patientRecordTab === "Laboratory" && <div className="record-content"><div className="record-section-heading"><div><h3>Laboratory results</h3><p>Test reports and diagnostic attachments linked to this patient</p></div><button className="btn btn-primary" onClick={()=>{setLabPatient(selectedPatient.id);setModal("lab");}}><Upload size={14}/> Upload result</button></div><div className="record-info-card record-empty-state"><FlaskConical size={24}/><p>No laboratory results have been uploaded for this patient.</p></div></div>}
+                  {patientRecordTab === "Laboratory" && <div className="record-content"><div className="record-section-heading"><div><h3>Laboratory results</h3><p>Upload and review test reports within this patient profile</p></div></div><div className="record-info-card" style={{padding:18}}><label style={{display:"block",fontSize:11,fontWeight:700,marginBottom:8}}>Upload result for {selectedPatient.name}<input className="form-control" style={{marginTop:9}} type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={(e)=>{const file=e.target.files?.[0];if(!file)return;setLabUploads(current=>({...current,[selectedPatient.id]:[...(current[selectedPatient.id]||[]),file.name]}));notify("File selected for this patient. Secure cloud upload will be enabled after private storage is connected.");e.currentTarget.value="";}}/></label><small className="form-note">PDF, JPG or PNG. Each result is associated with this patient profile.</small>{(labUploads[selectedPatient.id]||[]).length ? <div className="record-timeline">{labUploads[selectedPatient.id].map((name,index)=><div className="record-list-row" key={name+index}><FileText size={16}/><span>{name}<small>Selected in this session · awaiting secure storage integration</small></span></div>)}</div> : <div className="record-empty-state"><FlaskConical size={24}/><p>No laboratory results have been added to this patient profile.</p></div>}</div></div>}
                   {patientRecordTab === "Documents" && <div className="record-content"><div className="record-section-heading"><div><h3>Patient documents</h3><p>Clinical documents and generated medical summaries</p></div><button className="btn btn-secondary" onClick={()=>notify("Document upload will be enabled with private Cloudflare R2 storage.")}><Upload size={14}/> Add document</button></div><div className="record-info-card record-empty-state"><FileText size={24}/><p>No documents are attached to this patient profile.</p></div></div>}
                   {patientRecordTab === "Family" && <div className="record-content"><div className="record-section-heading"><div><h3>Family members</h3><p>Separate patient records connected by the shared family card number</p></div></div><div className="record-info-card">{selectedPatient.category==="Family" ? patients.filter(p=>p.category==="Family" && p.id.replace(/[a-z]$/,"")===selectedPatient.id.replace(/[a-z]$/,"")).map(p=><div className="record-list-row" key={p.id}><div className="tiny-avatar">{p.initials}</div><span><strong>{p.name}</strong><small>{p.id} · {p.familyRelationship || "Family member"}</small></span><button className="text-link" onClick={()=>{setSelectedPatient(p);setPatientRecordTab("Summary");}}>Open record <ChevronRight size={13}/></button></div>) : <div className="record-empty-state">This patient is registered as an individual, not under a family card.</div>}</div></div>}
                 </div>
@@ -278,9 +291,9 @@ export default function Home() {
                   <div className="patient-side-help"><ShieldCheck size={15}/><span>Patient information is restricted to authorized hospital staff.</span></div>
                 </aside>
               </div>
-            </section> : <section className="panel"><div className="panel-head"><div><div className="panel-title">Patient directory</div><div className="panel-sub">{filteredPatients.length} matching demonstration profiles</div></div><div className="toolbar"><div className="search-box" style={{width:220}}><Search size={14}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or card number"/></div><button className="btn btn-primary" onClick={() => setModal("patient")}><Plus size={14}/> Add patient</button></div></div>
+            </section> : <section className="panel"><div className="panel-head"><div><div className="panel-title">Patient directory</div><div className="panel-sub">{filteredPatients.length} patient profiles</div></div><div className="toolbar"><div className="search-box" style={{width:220}}><Search size={14}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or card number"/></div><button className="btn btn-primary" onClick={() => setModal("patient")}><Plus size={14}/> Add patient</button></div></div>
               <div className="table-wrap"><table className="data-table"><thead><tr><th>Patient name</th><th>Card number</th><th>Age / Gender</th><th>Registration</th><th>Last visit</th><th>Status</th><th></th></tr></thead><tbody>
-                {filteredPatients.map((p) => <tr key={p.id}><td><div className="patient-cell"><div className="tiny-avatar">{p.initials}</div><div><strong>{p.name}</strong><small>{p.phone}</small></div></div></td><td>{p.id}</td><td>{p.age} yrs · {p.gender}</td><td>{p.category}</td><td>{p.lastVisit}</td><td><StatusPill>{p.status}</StatusPill></td><td><button className="icon-btn" onClick={() => setSelectedPatient(p)} aria-label="Open patient"><ChevronRight size={15}/></button></td></tr>)}
+                {filteredPatients.map((p) => <tr key={p.id}><td><div className="patient-cell"><div className="tiny-avatar">{p.initials}</div><div><strong>{p.name}</strong><small>{p.phone}</small></div></div></td><td>{p.id}</td><td>{p.age} yrs · {p.gender}</td><td>{p.category}</td><td>{p.lastVisit}</td><td><StatusPill>{p.status}</StatusPill></td><td><button className="icon-btn" onClick={() => openPatient(p)} aria-label="Open patient"><ChevronRight size={15}/></button></td></tr>)}
                 {filteredPatients.length === 0 && <tr><td colSpan={7}><div className="empty-state"><ScanSearch size={25}/><p>No matching patients found.</p></div></td></tr>}
               </tbody></table></div>
             </section>}
@@ -288,7 +301,7 @@ export default function Home() {
 
           {active === "Appointments" && <section className="panel"><div className="panel-head"><div><div className="panel-title">Appointment schedule</div><div className="panel-sub">Today's appointments · Demonstration data</div></div><button className="btn btn-secondary" onClick={() => notify("Appointment creation will connect to the hospital booking API.")}><Plus size={14}/> New appointment</button></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Time</th><th>Patient</th><th>Appointment</th><th>Doctor</th><th>Status</th></tr></thead><tbody>{appointments.map((a) => <tr key={a.time}><td><strong>{a.time}</strong></td><td><strong>{a.name}</strong></td><td>{a.type}</td><td>{a.doctor}</td><td><StatusPill>{a.status}</StatusPill></td></tr>)}</tbody></table></div></section>}
 
-          {active === "Laboratory" && <><div className="notice">Laboratory files will be stored in a private Cloudflare R2 bucket. The patient association and upload audit trail will be enforced by the backend.</div><div className="page-cards"><div className="feature-card"><div className="feature-icon"><FlaskConical size={18}/></div><h3>Upload laboratory result</h3><p>Attach PDF or image results to the correct patient's medical record.</p><button className="btn btn-primary" style={{marginTop:14}} onClick={() => setModal("lab")}><Upload size={14}/> Upload result</button></div><div className="feature-card"><div className="feature-icon"><Clock3 size={18}/></div><h3>Pending review</h3><p>Results awaiting review by the doctor will be listed here.</p><h2 style={{font:"800 25px Manrope",margin:"13px 0 0"}}>03</h2></div><div className="feature-card"><div className="feature-icon"><Check size={18}/></div><h3>Reviewed results</h3><p>Previously reviewed laboratory results linked to patient profiles.</p><h2 style={{font:"800 25px Manrope",margin:"13px 0 0"}}>11</h2></div></div><section className="panel page-table"><div className="panel-head"><div><div className="panel-title">Recent laboratory activity</div><div className="panel-sub">Sample records only</div></div></div><div className="empty-state"><FileText size={25}/><p>No real laboratory files have been uploaded.</p></div></section></>}
+          {active === "Laboratory" && <section className="panel"><div className="record-empty-state"><FlaskConical size={25}/><h3>No patient selected</h3><p>Open a patient profile, then use its Laboratory tab to add that patient's test results.</p><button className="btn btn-primary" onClick={()=>setActive("Patients")}>Go to patient directory</button></div></section>}
 
           {active === "Medical Records" && <><div className="page-cards"><div className="feature-card"><div className="feature-icon"><FolderHeart size={18}/></div><h3>Consultation history</h3><p>Chronological clinical notes, symptoms, examinations and diagnoses.</p></div><div className="feature-card"><div className="feature-icon"><FileText size={18}/></div><h3>Patient PDF export</h3><p>Generate an individual medical record as a downloadable PDF.</p></div><div className="feature-card"><div className="feature-icon"><Mail size={18}/></div><h3>Email record</h3><p>Send an authorized patient's PDF record as an email attachment.</p></div></div><section className="panel page-table"><div className="panel-head"><div><div className="panel-title">Find a patient record</div><div className="panel-sub">Select a patient to view their record workspace</div></div><div className="search-box" style={{width:230}}><Search size={14}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or card number"/></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Card number</th><th>Record category</th><th>Last visit</th><th></th></tr></thead><tbody>{filteredPatients.map(p => <tr key={p.id}><td><strong>{p.name}</strong></td><td>{p.id}</td><td>Clinical record</td><td>{p.lastVisit}</td><td><button className="text-link" onClick={() => {setSelectedPatient(p);setActive("Patients");}}>Open record <ChevronRight size={12}/></button></td></tr>)}</tbody></table></div></section></>}
 
@@ -317,7 +330,6 @@ export default function Home() {
             </div>
             <div className="modal-actions"><button className="btn btn-secondary" onClick={() => {setModal(null);resetPatientForm();}}>Cancel</button><button className="btn btn-primary" onClick={addPatient}><Plus size={14}/> Add patient</button></div>
           </>}
-          {modal === "lab" && <><div className="modal-body"><div className="notice">Files selected here are not uploaded to cloud storage yet. R2 integration will be connected later.</div><div className="form-grid"><div className="form-field full"><label>Patient</label><select className="form-control" value={labPatient} onChange={e => setLabPatient(e.target.value)}><option value="">Select patient</option>{patients.map(p => <option key={p.id} value={p.id}>{p.name} — {p.id}</option>)}</select></div><div className="form-field full"><label>Laboratory result file (PDF, JPG, PNG)</label><input className="form-control" type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e => setLabFile(e.target.files?.[0]?.name || "")}/>{labFile && <p className="form-note">Selected: {labFile}</p>}</div></div></div><div className="modal-actions"><button className="btn btn-secondary" onClick={() => setModal(null)}>Cancel</button><button className="btn btn-primary" onClick={() => {if (!labPatient || !labFile) {notify("Select a patient and a file first.");return;} setModal(null);setLabFile("");setLabPatient("");notify("Demo file selected. Cloud upload API is not connected.");}}><Upload size={14}/> Continue</button></div></>}
           {modal === "staff" && <><div className="modal-body"><div className="notice">Staff invitations and account creation will be handled securely through Supabase Auth. The doctor is the only account administrator.</div><div className="form-grid"><div className="form-field full"><label>Staff full name</label><input className="form-control" value={staffName} onChange={e => setStaffName(e.target.value)} placeholder="Enter staff name"/></div><div className="form-field full"><label>Email address</label><input className="form-control" type="email" value={staffEmail} onChange={e => setStaffEmail(e.target.value)} placeholder="staff@hospital.com"/></div><div className="form-field full"><label>Staff role</label><select className="form-control"><option>Medical records staff</option><option>Laboratory staff</option><option>Receptionist</option><option>Nurse</option></select></div><div className="form-field full"><p className="form-note">Staff permissions will be assigned by role and can be adjusted by the doctor.</p></div></div></div><div className="modal-actions"><button className="btn btn-secondary" onClick={() => setModal(null)}>Cancel</button><button className="btn btn-primary" onClick={() => {if (!staffName.trim() || !staffEmail.trim()) {notify("Enter the staff name and email.");return;}setModal(null);setStaffName("");setStaffEmail("");notify("Staff invitation API is not connected yet.");}}>Create account</button></div></>}
         </div>
       </div>}
