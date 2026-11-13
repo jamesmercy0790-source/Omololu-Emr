@@ -27,7 +27,7 @@ The current application is a frontend prototype. All visible sample patients and
 - No public patient registration endpoint.
 
 ## Family card numbers
-Store the base family card number once in `family_groups`. Each family member gets a separate patient row with a unique suffix (a, b, c, ...), a unique full card number and independent clinical records. Do not use the shared family number as a patient identifier by itself.
+Store the base family card number once in `family_groups`. Each family member gets a separate patient row with a unique suffix (a, b, c, ...), a unique full card number, a relationship label (father, mother, son, daughter, child, guardian or other), and independent clinical records. Individual patients keep their own physical card number without a family suffix. Do not use the shared family number as a patient identifier by itself.
 
 ## Before production
 - Create a dedicated Supabase project for the EMR.
