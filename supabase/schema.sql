@@ -148,6 +148,44 @@ create table public.audit_logs (
 );
 create index audit_logs_created_idx on public.audit_logs(created_at desc);
 
+-- Helper functions live outside exposed schemas. SECURITY DEFINER is used only
+-- to avoid recursive RLS lookups against staff_profiles; the function body
+-- derives identity exclusively from auth.uid() and has a locked search_path.
+create schema if not exists private;
+
+create or replace function private.is_active_staff(allowed_roles public.staff_role[] default null)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.staff_profiles sp
+    where sp.auth_user_id = (select auth.uid())
+      and sp.is_active = true
+      and (allowed_roles is null or sp.role = any(allowed_roles))
+  );
+$$;
+
+create or replace function private.current_staff_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select sp.id from public.staff_profiles sp
+  where sp.auth_user_id = (select auth.uid()) and sp.is_active = true
+  limit 1;
+$$;
+
+revoke all on function private.is_active_staff(public.staff_role[]) from public, anon;
+revoke all on function private.current_staff_id() from public, anon;
+grant usage on schema private to authenticated;
+grant execute on function private.is_active_staff(public.staff_role[]) to authenticated;
+grant execute on function private.current_staff_id() to authenticated;
+
 -- Enable RLS on every table exposed through the Data API.
 alter table public.staff_profiles enable row level security;
 alter table public.family_groups enable row level security;
@@ -159,123 +197,101 @@ alter table public.laboratory_results enable row level security;
 alter table public.patient_documents enable row level security;
 alter table public.audit_logs enable row level security;
 
--- Staff can read their own profile. Only an active doctor can list all staff.
+-- Staff can read their own profile; only an active doctor can list all staff.
 create policy "staff_read_own_or_doctor_all" on public.staff_profiles
 for select to authenticated
-using (
-  auth_user_id = (select auth.uid())
-  or exists (
-    select 1 from public.staff_profiles me
-    where me.auth_user_id = (select auth.uid())
-      and me.role = 'doctor' and me.is_active = true
-  )
-);
+using (auth_user_id = (select auth.uid()) or (select private.is_active_staff(array['doctor']::public.staff_role[])));
 
--- Family and patient identity access: active clinical, records and reception roles.
+-- Family and patient identity access.
 create policy "permitted_staff_read_family_groups" on public.family_groups
 for select to authenticated
-using (exists (
-  select 1 from public.staff_profiles me
-  where me.auth_user_id = (select auth.uid()) and me.is_active = true
-    and me.role in ('doctor','records_staff','receptionist','nurse','laboratory_staff')
-));
+using ((select private.is_active_staff(array['doctor','records_staff','receptionist','nurse','laboratory_staff']::public.staff_role[])));
 create policy "permitted_staff_create_family_groups" on public.family_groups
 for insert to authenticated
 with check (
-  exists (select 1 from public.staff_profiles me where me.id = created_by
-    and me.auth_user_id = (select auth.uid()) and me.is_active = true
-    and me.role in ('doctor','records_staff','receptionist'))
+  created_by = (select private.current_staff_id())
+  and (select private.is_active_staff(array['doctor','records_staff','receptionist']::public.staff_role[]))
 );
 
 create policy "permitted_staff_read_patients" on public.patients
 for select to authenticated
-using (exists (
-  select 1 from public.staff_profiles me
-  where me.auth_user_id = (select auth.uid()) and me.is_active = true
-    and me.role in ('doctor','records_staff','receptionist','nurse','laboratory_staff')
-));
+using ((select private.is_active_staff(array['doctor','records_staff','receptionist','nurse','laboratory_staff']::public.staff_role[])));
 create policy "permitted_staff_create_patients" on public.patients
 for insert to authenticated
 with check (
-  exists (select 1 from public.staff_profiles me where me.id = created_by
-    and me.auth_user_id = (select auth.uid()) and me.is_active = true
-    and me.role in ('doctor','records_staff','receptionist'))
+  created_by = (select private.current_staff_id())
+  and (select private.is_active_staff(array['doctor','records_staff','receptionist']::public.staff_role[]))
 );
 create policy "permitted_staff_update_patients" on public.patients
 for update to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','records_staff','receptionist')))
-with check (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','records_staff','receptionist')));
+using ((select private.is_active_staff(array['doctor','records_staff','receptionist']::public.staff_role[])))
+with check ((select private.is_active_staff(array['doctor','records_staff','receptionist']::public.staff_role[])));
 
 -- Appointments are managed by the doctor, reception and authorized clinical staff.
 create policy "permitted_staff_read_appointments" on public.appointments
 for select to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','records_staff','receptionist','nurse')));
+using ((select private.is_active_staff(array['doctor','records_staff','receptionist','nurse']::public.staff_role[])));
 create policy "permitted_staff_manage_appointments" on public.appointments
 for all to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','records_staff','receptionist','nurse')))
-with check (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','records_staff','receptionist','nurse')));
+using ((select private.is_active_staff(array['doctor','records_staff','receptionist','nurse']::public.staff_role[])))
+with check (
+  created_by = (select private.current_staff_id())
+  and (select private.is_active_staff(array['doctor','records_staff','receptionist','nurse']::public.staff_role[]))
+);
 
--- Clinical encounters are readable by doctor, nurse and records staff; only doctor/nurse can write.
+-- Clinical encounters are readable by doctor, nurse and records staff; only doctor/nurse write.
 create policy "clinical_staff_read_encounters" on public.encounters
 for select to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','nurse','records_staff')));
+using ((select private.is_active_staff(array['doctor','nurse','records_staff']::public.staff_role[])));
 create policy "clinicians_manage_encounters" on public.encounters
 for all to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','nurse')))
-with check (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','nurse')));
+using ((select private.is_active_staff(array['doctor','nurse']::public.staff_role[])))
+with check (
+  clinician_id = (select private.current_staff_id())
+  and (select private.is_active_staff(array['doctor','nurse']::public.staff_role[]))
+);
 
 -- Prescriptions are visible to doctor/nurse/records staff; doctor alone can create or amend.
 create policy "clinical_staff_read_prescriptions" on public.prescriptions
 for select to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','nurse','records_staff')));
+using ((select private.is_active_staff(array['doctor','nurse','records_staff']::public.staff_role[])));
 create policy "doctor_manage_prescriptions" on public.prescriptions
 for all to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role = 'doctor'))
-with check (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role = 'doctor'));
+using ((select private.is_active_staff(array['doctor']::public.staff_role[])))
+with check (
+  prescribed_by = (select private.current_staff_id())
+  and (select private.is_active_staff(array['doctor']::public.staff_role[]))
+);
 
--- Lab staff can upload results; doctor can review them; authorized clinical staff can read.
+-- Lab staff can upload results; doctor can review them; authorized staff can read.
 create policy "authorized_staff_read_labs" on public.laboratory_results
 for select to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','laboratory_staff','records_staff','nurse')));
+using ((select private.is_active_staff(array['doctor','laboratory_staff','records_staff','nurse']::public.staff_role[])));
 create policy "lab_staff_upload_results" on public.laboratory_results
 for insert to authenticated
-with check (exists (select 1 from public.staff_profiles me where me.id = uploaded_by
-  and me.auth_user_id = (select auth.uid()) and me.is_active = true
-  and me.role in ('doctor','laboratory_staff')));
+with check (
+  uploaded_by = (select private.current_staff_id())
+  and (select private.is_active_staff(array['doctor','laboratory_staff']::public.staff_role[]))
+);
 create policy "doctor_review_results" on public.laboratory_results
 for update to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role = 'doctor'))
-with check (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role = 'doctor'));
+using ((select private.is_active_staff(array['doctor']::public.staff_role[])))
+with check ((select private.is_active_staff(array['doctor']::public.staff_role[])));
 
 create policy "authorized_staff_read_documents" on public.patient_documents
 for select to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.is_active = true and me.role in ('doctor','records_staff','laboratory_staff','nurse')));
+using ((select private.is_active_staff(array['doctor','records_staff','laboratory_staff','nurse']::public.staff_role[])));
 create policy "authorized_staff_upload_documents" on public.patient_documents
 for insert to authenticated
-with check (exists (select 1 from public.staff_profiles me where me.id = uploaded_by
-  and me.auth_user_id = (select auth.uid()) and me.is_active = true
-  and me.role in ('doctor','records_staff','laboratory_staff','nurse')));
+with check (
+  uploaded_by = (select private.current_staff_id())
+  and (select private.is_active_staff(array['doctor','records_staff','laboratory_staff','nurse']::public.staff_role[]))
+);
 
--- Only the doctor can read audit events. Writes are reserved for trusted server routes.
+-- Only the doctor can read audit events. Trusted server routes write audit events.
 create policy "doctor_read_audit_logs" on public.audit_logs
 for select to authenticated
-using (exists (select 1 from public.staff_profiles me where me.auth_user_id = (select auth.uid())
-  and me.role = 'doctor' and me.is_active = true));
+using ((select private.is_active_staff(array['doctor']::public.staff_role[])));
 
 revoke all on all tables in schema public from anon;
 grant select on public.staff_profiles to authenticated;
