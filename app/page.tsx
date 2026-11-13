@@ -11,7 +11,7 @@ import {
 
 type Patient = {
   id: string; name: string; age: number; gender: string; phone: string;
-  category: "Individual" | "Family"; status: "Active" | "Review";
+  category: "Individual" | "Family"; familyRelationship?: string; status: "Active" | "Review";
   lastVisit: string; initials: string;
 };
 
@@ -72,6 +72,8 @@ export default function Home() {
   const [patientGender, setPatientGender] = useState("Female");
   const [familyNumber, setFamilyNumber] = useState("4364-524");
   const [familySuffix, setFamilySuffix] = useState("a");
+  const [familyRelationship, setFamilyRelationship] = useState("Father");
+  const [individualCardNumber, setIndividualCardNumber] = useState("OH-002185");
   const [labFile, setLabFile] = useState("");
   const [labPatient, setLabPatient] = useState("");
   const [staffName, setStaffName] = useState("");
@@ -91,10 +93,12 @@ export default function Home() {
       notify("Please complete the patient's name and age.");
       return;
     }
-    const id = patientType === "Family" ? familyNumber + familySuffix : "OH-" + String(2185 + patients.length).padStart(6, "0");
+    const id = patientType === "Family" ? familyNumber.trim() + familySuffix : individualCardNumber.trim();
+    if (!id || (patientType === "Family" && !familyNumber.trim())) { notify("Enter a valid patient card number."); return; }
+    if (patients.some((p) => p.id.toLowerCase() === id.toLowerCase())) { notify("That card number already exists in this demo."); return; }
     const patient: Patient = {
       id, name: patientName.trim(), age: Number(patientAge), gender: patientGender,
-      phone: patientPhone || "Not provided", category: patientType, status: "Active",
+      phone: patientPhone || "Not provided", category: patientType, familyRelationship: patientType === "Family" ? familyRelationship : undefined, status: "Active",
       lastVisit: "New registration", initials: initials(patientName),
     };
     setPatients((current) => [patient, ...current]);
@@ -105,7 +109,7 @@ export default function Home() {
 
   function resetPatientForm() {
     setPatientName(""); setPatientPhone(""); setPatientAge("");
-    setPatientType("Individual"); setFamilyNumber("4364-524"); setFamilySuffix("a");
+    setPatientType("Individual"); setFamilyNumber("4364-524"); setFamilySuffix("a"); setFamilyRelationship("Father"); setIndividualCardNumber("OH-002185");
   }
 
   const pageTitle = active === "Overview" ? "Good morning, Doctor" : active;
@@ -218,7 +222,7 @@ export default function Home() {
               <div className="panel-head"><div><button className="text-link" onClick={() => setSelectedPatient(null)}>← Back to patients</button><div className="panel-title" style={{marginTop:8}}>Patient profile</div></div><div className="toolbar"><button className="btn btn-secondary" onClick={() => notify("PDF generation will be connected to the records API.")}><ArrowDownToLine size={14}/> Download PDF</button><button className="btn btn-secondary" onClick={() => notify("Email attachment delivery will be enabled with the email API.")}><Mail size={14}/> Email record</button></div></div>
               <div style={{padding:22}}>
                 <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:22}}><div className="avatar" style={{width:54,height:54,fontSize:16}}>{selectedPatient.initials}</div><div><h2 style={{font:"800 18px Manrope",margin:"0 0 5px"}}>{selectedPatient.name}</h2><div style={{fontSize:11,color:"#71808c"}}>{selectedPatient.id} · {selectedPatient.category} patient</div></div><div style={{marginLeft:"auto"}}><StatusPill>{selectedPatient.status}</StatusPill></div></div>
-                <div className="page-cards"><div className="feature-card"><div className="eyebrow">PERSONAL DETAILS</div><h3>{selectedPatient.age} years · {selectedPatient.gender}</h3><p>Phone: {selectedPatient.phone}</p></div><div className="feature-card"><div className="eyebrow">PATIENT CARD</div><h3>{selectedPatient.id}</h3><p>{selectedPatient.category} registration</p></div><div className="feature-card"><div className="eyebrow">LAST VISIT</div><h3>{selectedPatient.lastVisit}</h3><p>Visit history will appear here</p></div></div>
+                <div className="page-cards"><div className="feature-card"><div className="eyebrow">PERSONAL DETAILS</div><h3>{selectedPatient.age} years · {selectedPatient.gender}</h3><p>Phone: {selectedPatient.phone}</p></div><div className="feature-card"><div className="eyebrow">PATIENT CARD</div><h3>{selectedPatient.id}</h3><p>{selectedPatient.category} registration{selectedPatient.familyRelationship ? " · " + selectedPatient.familyRelationship : ""}</p></div><div className="feature-card"><div className="eyebrow">LAST VISIT</div><h3>{selectedPatient.lastVisit}</h3><p>Visit history will appear here</p></div></div>
                 <div className="notice" style={{marginTop:18}}>Medical history, consultations, diagnoses, prescriptions and laboratory documents will appear in this profile after the database API is connected.</div>
               </div>
             </section> : <section className="panel"><div className="panel-head"><div><div className="panel-title">Patient directory</div><div className="panel-sub">{filteredPatients.length} matching demonstration profiles</div></div><div className="toolbar"><div className="search-box" style={{width:220}}><Search size={14}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or card number"/></div><button className="btn btn-primary" onClick={() => setModal("patient")}><Plus size={14}/> Add patient</button></div></div>
@@ -251,11 +255,11 @@ export default function Home() {
               <div className="notice">Demonstration form: entries are kept only in this browser session and are not sent to a database.</div>
               <div className="form-field" style={{marginBottom:14}}><label>Registration type</label><div className="toolbar"><button className={`btn ${patientType === "Individual" ? "btn-primary" : "btn-secondary"}`} onClick={() => setPatientType("Individual")}>Individual</button><button className={`btn ${patientType === "Family" ? "btn-primary" : "btn-secondary"}`} onClick={() => setPatientType("Family")}>Family member</button></div></div>
               <div className="form-grid">
-                <div className="form-field full"><label>Patient full name *</label><input className="form-control" value={patientName} onChange={e => setPatientName(e.target.value)} placeholder="Enter full name"/></div>
+                <div className="form-field full"><label>Patient full name *</label><input className="form-control" value={patientName} onChange={e => setPatientName(e.target.value)} placeholder="Enter full name"/></div>\n                {patientType === "Individual" && <div className="form-field full"><label>Physical patient card number *</label><input className="form-control" value={individualCardNumber} onChange={e => setIndividualCardNumber(e.target.value)} placeholder="Enter the number on the patient card"/></div>}
                 <div className="form-field"><label>Age *</label><input className="form-control" type="number" min="0" value={patientAge} onChange={e => setPatientAge(e.target.value)} placeholder="Age"/></div>
                 <div className="form-field"><label>Gender</label><select className="form-control" value={patientGender} onChange={e => setPatientGender(e.target.value)}><option>Female</option><option>Male</option><option>Other</option></select></div>
                 <div className="form-field full"><label>Phone number</label><input className="form-control" value={patientPhone} onChange={e => setPatientPhone(e.target.value)} placeholder="+234..."/></div>
-                {patientType === "Family" && <><div className="form-field"><label>Family card number</label><input className="form-control" value={familyNumber} onChange={e => setFamilyNumber(e.target.value)} placeholder="4364-523"/></div><div className="form-field"><label>Member suffix</label><select className="form-control" value={familySuffix} onChange={e => setFamilySuffix(e.target.value)}>{["a","b","c","d","e","f","g"].map(s => <option key={s} value={s}>{s.toUpperCase()}</option>)}</select></div><div className="form-field full"><p className="form-note">Preview card number: <strong>{familyNumber}{familySuffix}</strong>. Each family member will have an independent medical record.</p></div></>}
+                {patientType === "Family" && <><div className="form-field"><label>Family card number</label><input className="form-control" value={familyNumber} onChange={e => setFamilyNumber(e.target.value)} placeholder="4364-523"/></div><div className="form-field"><label>Member suffix</label><select className="form-control" value={familySuffix} onChange={e => setFamilySuffix(e.target.value)}>{["a","b","c","d","e","f","g"].map(s => <option key={s} value={s}>{s.toUpperCase()}</option>)}</select></div><div className="form-field full"><label>Relationship in family</label><select className="form-control" value={familyRelationship} onChange={e => setFamilyRelationship(e.target.value)}>{["Father","Mother","Son","Daughter","Child","Guardian","Other"].map(r => <option key={r}>{r}</option>)}</select></div><div className="form-field full"><p className="form-note">Preview card number: <strong>{familyNumber}{familySuffix}</strong>. Each family member has an individual medical record.</p></div></>}
               </div>
             </div>
             <div className="modal-actions"><button className="btn btn-secondary" onClick={() => {setModal(null);resetPatientForm();}}>Cancel</button><button className="btn btn-primary" onClick={addPatient}><Plus size={14}/> Add patient</button></div>
