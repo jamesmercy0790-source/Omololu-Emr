@@ -68,3 +68,13 @@
 .patient-side-help svg{flex:none}
 @media(max-width:900px){.patient-record-layout{grid-template-columns:1fr}.patient-side-panel{border-left:0;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}.patient-side-heading,.patient-side-profile,.patient-side-help{grid-column:1/-1}.patient-side-profile{flex-direction:row;text-align:left}.patient-side-profile .avatar{flex:none}.patient-side-profile span{margin-left:auto}}
 @media(max-width:600px){.patient-record-toolbar{align-items:flex-start;flex-direction:column}.record-content{padding:14px}.record-summary-grid{grid-template-columns:1fr}.record-section-heading{align-items:flex-start;flex-direction:column}.note-editor-footer{align-items:flex-start;flex-direction:column}.inline-entry{flex-direction:column}.patient-meta{line-height:1.7}.record-tabs{padding:0 8px}.record-tab{padding:12px 9px}}
+
+.open-patient-tabs{display:flex;align-items:stretch;gap:5px;padding:9px 28px 0;background:#fff;border-bottom:1px solid #e8edf0;overflow-x:auto;min-height:48px}
+.open-patient-tab{display:flex;align-items:center;gap:3px;flex:none;border:1px solid #e4ebf2;border-bottom:0;border-radius:8px 8px 0 0;background:#f7faff;padding:0 7px 0 0;max-width:220px}
+.open-patient-tab.active{background:#eff6ff;border-color:#bfdbfe;box-shadow:inset 0 2px #2563eb}
+.open-patient-tab>button:first-child{display:flex;align-items:center;gap:7px;border:0;background:transparent;padding:9px 5px 9px 9px;color:#475569;min-width:0;font-size:10px;font-weight:600}
+.tab-avatar{display:grid;place-items:center;width:23px;height:23px;border-radius:7px;background:#dbeafe;color:#1d4ed8;font-size:9px;flex:none}
+.tab-patient-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:135px}
+.tab-close{display:grid;place-items:center;width:23px;height:23px;border:0;border-radius:5px;background:transparent;color:#94a3b8;flex:none}
+.tab-close:hover{background:#dbeafe;color:#1d4ed8}
+@media(max-width:600px){.open-patient-tabs{padding-left:12px;padding-right:12px}.open-patient-tab{max-width:175px}}
