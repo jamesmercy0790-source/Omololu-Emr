@@ -72,8 +72,6 @@ export default function Home() {
   const [familySuffix, setFamilySuffix] = useState("a");
   const [familyRelationship, setFamilyRelationship] = useState("Father");
   const [individualCardNumber, setIndividualCardNumber] = useState("OH-002185");
-  const [labFile, setLabFile] = useState("");
-  const [labPatient, setLabPatient] = useState("");
   const [staffName, setStaffName] = useState("");
   const [staffEmail, setStaffEmail] = useState("");
 
@@ -199,7 +197,7 @@ export default function Home() {
             </div>
             <div className="toolbar">
               {active === "Patients" && <button className="btn btn-primary" onClick={() => setModal("patient")}><Plus size={15}/> Register patient</button>}
-              {active === "Laboratory" && <button className="btn btn-primary" onClick={() => setModal("lab")}><Upload size={15}/> Upload result</button>}
+              {active === "Laboratory" && <button className="btn btn-secondary" onClick={() => setActive("Patients")}><Users size={15}/> Open patient profiles</button>}
               {active === "Staff & Access" && <button className="btn btn-primary" onClick={() => setModal("staff")}><UserPlus size={15}/> Add staff</button>}
               {active === "Overview" && <button className="btn btn-primary" onClick={() => setModal("patient")}><Plus size={15}/> New patient</button>}
               {active === "Medical Records" && <button className="btn btn-secondary" onClick={() => notify("Choose a patient to view or export their record.")}><FilePlus2 size={15}/> New record</button>}
@@ -225,7 +223,7 @@ export default function Home() {
                   <div className="quick-grid">
                     <button className="quick-action" onClick={() => setModal("patient")}><UserPlus size={17}/><strong>Register patient</strong><span>Create a new profile</span></button>
                     <button className="quick-action" onClick={() => setActive("Appointments")}><CalendarDays size={17}/><strong>Appointments</strong><span>View daily schedule</span></button>
-                    <button className="quick-action" onClick={() => setModal("lab")}><Upload size={17}/><strong>Upload lab result</strong><span>Add a patient result</span></button>
+                    <button className="quick-action" onClick={() => setActive("Patients")}><Upload size={17}/><strong>Patient laboratory</strong><span>Open a patient profile first</span></button>
                     <button className="quick-action" onClick={() => setActive("Medical Records")}><FileText size={17}/><strong>Medical records</strong><span>Open patient history</span></button>
                   </div>
                 </section>
@@ -315,7 +313,7 @@ export default function Home() {
 
       {modal && <div className="modal-backdrop" onMouseDown={(e) => {if (e.target === e.currentTarget) setModal(null);}}>
         <div className="modal">
-          <div className="modal-head"><h2>{modal === "patient" ? "Register new patient" : modal === "lab" ? "Upload laboratory result" : "Create staff account"}</h2><button className="icon-btn" onClick={() => setModal(null)} aria-label="Close"><X size={16}/></button></div>
+          <div className="modal-head"><h2>{modal === "patient" ? "Register new patient" : "Create staff account"}</h2><button className="icon-btn" onClick={() => setModal(null)} aria-label="Close"><X size={16}/></button></div>
           {modal === "patient" && <>
             <div className="modal-body">
               <div className="notice">Demonstration form: entries are kept only in this browser session and are not sent to a database.</div>
