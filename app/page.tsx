@@ -65,6 +65,13 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [patientRecordTab, setPatientRecordTab] = useState("Summary");
+  const [clinicalNote, setClinicalNote] = useState("");
+  const [diagnosisText, setDiagnosisText] = useState("");
+  const [prescriptionText, setPrescriptionText] = useState("");
+  const [savedNotes, setSavedNotes] = useState<string[]>([]);
+  const [savedDiagnoses, setSavedDiagnoses] = useState<string[]>([]);
+  const [savedPrescriptions, setSavedPrescriptions] = useState<string[]>([]);
   const [patientType, setPatientType] = useState<"Individual" | "Family">("Individual");
   const [patientName, setPatientName] = useState("");
   const [patientPhone, setPatientPhone] = useState("");
@@ -218,12 +225,58 @@ export default function Home() {
           </>}
 
           {active === "Patients" && <>
-            {selectedPatient ? <section className="panel">
-              <div className="panel-head"><div><button className="text-link" onClick={() => setSelectedPatient(null)}>← Back to patients</button><div className="panel-title" style={{marginTop:8}}>Patient profile</div></div><div className="toolbar"><button className="btn btn-secondary" onClick={() => notify("PDF generation will be connected to the records API.")}><ArrowDownToLine size={14}/> Download PDF</button><button className="btn btn-secondary" onClick={() => notify("Email attachment delivery will be enabled with the email API.")}><Mail size={14}/> Email record</button></div></div>
-              <div style={{padding:22}}>
-                <div style={{display:"flex",alignItems:"center",gap:14,marginBottom:22}}><div className="avatar" style={{width:54,height:54,fontSize:16}}>{selectedPatient.initials}</div><div><h2 style={{font:"800 18px Manrope",margin:"0 0 5px"}}>{selectedPatient.name}</h2><div style={{fontSize:11,color:"#71808c"}}>{selectedPatient.id} · {selectedPatient.category} patient</div></div><div style={{marginLeft:"auto"}}><StatusPill>{selectedPatient.status}</StatusPill></div></div>
-                <div className="page-cards"><div className="feature-card"><div className="eyebrow">PERSONAL DETAILS</div><h3>{selectedPatient.age} years · {selectedPatient.gender}</h3><p>Phone: {selectedPatient.phone}</p></div><div className="feature-card"><div className="eyebrow">PATIENT CARD</div><h3>{selectedPatient.id}</h3><p>{selectedPatient.category} registration{selectedPatient.familyRelationship ? " · " + selectedPatient.familyRelationship : ""}</p></div><div className="feature-card"><div className="eyebrow">LAST VISIT</div><h3>{selectedPatient.lastVisit}</h3><p>Visit history will appear here</p></div></div>
-                <div className="notice" style={{marginTop:18}}>Medical history, consultations, diagnoses, prescriptions and laboratory documents will appear in this profile after the database API is connected.</div>
+            {selectedPatient ? <section className="panel patient-record">
+              <div className="patient-record-toolbar">
+                <button className="text-link" onClick={() => {setSelectedPatient(null);setPatientRecordTab("Summary");}}>← Patient directory</button>
+                <div className="toolbar">
+                  <button className="btn btn-secondary" onClick={() => notify("PDF export will be enabled after the records API is connected.")}><ArrowDownToLine size={14}/> Export PDF</button>
+                  <button className="btn btn-secondary" onClick={() => notify("The complete PDF will be sent as an email attachment once email delivery is configured.")}><Mail size={14}/> Email record</button>
+                </div>
+              </div>
+              <div className="patient-record-layout">
+                <div className="patient-record-main">
+                  <div className="patient-identity">
+                    <div className="avatar patient-avatar-large">{selectedPatient.initials}</div>
+                    <div className="patient-identity-copy">
+                      <div className="eyebrow">PATIENT OVERVIEW</div>
+                      <h2>{selectedPatient.name}</h2>
+                      <div className="patient-meta">{selectedPatient.id} <span>·</span> {selectedPatient.age} years <span>·</span> {selectedPatient.gender} <span>·</span> {selectedPatient.category} patient</div>
+                    </div>
+                    <div className="patient-identity-status"><StatusPill>{selectedPatient.status}</StatusPill></div>
+                  </div>
+                  <div className="record-tabs" role="tablist" aria-label="Patient medical record sections">
+                    {["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family"].map(tab => <button key={tab} role="tab" aria-selected={patientRecordTab===tab} className={patientRecordTab===tab ? "record-tab active" : "record-tab"} onClick={() => setPatientRecordTab(tab)}>{tab}</button>)}
+                  </div>
+                  {patientRecordTab === "Summary" && <div className="record-content">
+                    <div className="record-section-heading"><div><h3>Patient summary</h3><p>Key information and recent clinical activity</p></div><button className="btn btn-primary" onClick={() => setPatientRecordTab("Consultations")}><Plus size={14}/> New consultation</button></div>
+                    <div className="record-summary-grid">
+                      <div className="record-info-card"><div className="record-card-title">Personal information</div><dl><div><dt>Full name</dt><dd>{selectedPatient.name}</dd></div><div><dt>Age / Gender</dt><dd>{selectedPatient.age} years · {selectedPatient.gender}</dd></div><div><dt>Phone number</dt><dd>{selectedPatient.phone}</dd></div><div><dt>Patient category</dt><dd>{selectedPatient.category}{selectedPatient.familyRelationship ? " · "+selectedPatient.familyRelationship : ""}</dd></div></dl></div>
+                      <div className="record-info-card"><div className="record-card-title">Conditions & medications</div><div className="record-empty-line"><HeartPulse size={16}/><span>No conditions recorded in this demo profile</span></div><div className="record-empty-line"><ClipboardList size={16}/><span>No current medication recorded</span></div></div>
+                      <div className="record-info-card"><div className="record-card-title">Clinical activity</div><div className="record-kpi"><strong>{savedNotes.length}</strong><span>Consultation notes saved in this session</span></div><div className="record-kpi"><strong>{savedDiagnoses.length}</strong><span>Diagnoses recorded in this session</span></div></div>
+                    </div>
+                    <div className="record-info-card record-timeline"><div className="record-card-title">Patient timeline</div>{[...savedNotes.map((n,i)=>({title:"Consultation note",detail:n,date:"Just now",key:"n"+i})),...savedDiagnoses.map((n,i)=>({title:"Diagnosis added",detail:n,date:"Just now",key:"d"+i}))].length ? [...savedNotes.map((n,i)=>({title:"Consultation note",detail:n,date:"Just now",key:"n"+i})),...savedDiagnoses.map((n,i)=>({title:"Diagnosis added",detail:n,date:"Just now",key:"d"+i}))].map(item=><div className="record-timeline-item" key={item.key}><span className="timeline-dot"/><div><strong>{item.title}</strong><p>{item.detail}</p><small>{item.date}</small></div></div>) : <div className="record-empty-state">No clinical activity has been recorded for this patient yet.</div>}</div>
+                  </div>}
+                  {patientRecordTab === "Consultations" && <div className="record-content">
+                    <div className="record-section-heading"><div><h3>Consultations & clinical notes</h3><p>Document symptoms, examination findings and the care provided</p></div></div>
+                    <div className="record-info-card note-editor"><label htmlFor="clinical-note">Consultation note</label><textarea id="clinical-note" className="form-control record-textarea" value={clinicalNote} onChange={e=>setClinicalNote(e.target.value)} placeholder="Enter presenting complaint, history, examination findings, assessment and treatment plan..."/><div className="note-editor-footer"><span>Patient: {selectedPatient.name} · {selectedPatient.id}</span><button className="btn btn-primary" onClick={()=>{if(!clinicalNote.trim()){notify("Enter the consultation note first.");return;}setSavedNotes(v=>[clinicalNote.trim(),...v]);setClinicalNote("");notify("Consultation note saved in this demonstration session.");}}><Check size={14}/> Save note</button></div></div>
+                    <div className="record-info-card record-timeline"><div className="record-card-title">Previous consultations</div>{savedNotes.length ? savedNotes.map((n,i)=><div className="record-timeline-item" key={i}><span className="timeline-dot"/><div><strong>Consultation note</strong><p>{n}</p><small>Saved in this session</small></div></div>) : <div className="record-empty-state">No consultation notes yet.</div>}</div>
+                  </div>}
+                  {patientRecordTab === "Diagnoses" && <div className="record-content"><div className="record-section-heading"><div><h3>Diagnoses & problem list</h3><p>Record and review the patient's clinical diagnoses</p></div></div><div className="record-info-card note-editor"><label htmlFor="diagnosis-input">Add diagnosis</label><div className="inline-entry"><input id="diagnosis-input" className="form-control" value={diagnosisText} onChange={e=>setDiagnosisText(e.target.value)} placeholder="Enter diagnosis or clinical condition"/><button className="btn btn-primary" onClick={()=>{if(!diagnosisText.trim()){notify("Enter a diagnosis first.");return;}setSavedDiagnoses(v=>[diagnosisText.trim(),...v]);setDiagnosisText("");notify("Diagnosis added to the demonstration record.");}}><Plus size={14}/> Add</button></div></div><div className="record-info-card record-timeline"><div className="record-card-title">Recorded diagnoses</div>{savedDiagnoses.length?savedDiagnoses.map((d,i)=><div className="record-list-row" key={i}><HeartPulse size={16}/><span>{d}</span><StatusPill>Active</StatusPill></div>):<div className="record-empty-state">No diagnosis has been recorded.</div>}</div></div>}
+                  {patientRecordTab === "Medication" && <div className="record-content"><div className="record-section-heading"><div><h3>Medication & prescriptions</h3><p>Medication prescribed for this patient</p></div></div><div className="record-info-card note-editor"><label htmlFor="prescription-input">Add prescription entry</label><div className="inline-entry"><input id="prescription-input" className="form-control" value={prescriptionText} onChange={e=>setPrescriptionText(e.target.value)} placeholder="Medication, dosage and frequency"/><button className="btn btn-primary" onClick={()=>{if(!prescriptionText.trim()){notify("Enter medication details first.");return;}setSavedPrescriptions(v=>[prescriptionText.trim(),...v]);setPrescriptionText("");notify("Prescription entry saved in this demo.");}}><Plus size={14}/> Add</button></div></div><div className="record-info-card record-timeline"><div className="record-card-title">Prescription history</div>{savedPrescriptions.length?savedPrescriptions.map((d,i)=><div className="record-list-row" key={i}><ClipboardList size={16}/><span>{d}</span><StatusPill>Recorded</StatusPill></div>):<div className="record-empty-state">No prescriptions have been recorded.</div>}</div></div>}
+                  {patientRecordTab === "Laboratory" && <div className="record-content"><div className="record-section-heading"><div><h3>Laboratory results</h3><p>Test reports and diagnostic attachments linked to this patient</p></div><button className="btn btn-primary" onClick={()=>{setLabPatient(selectedPatient.id);setModal("lab");}}><Upload size={14}/> Upload result</button></div><div className="record-info-card record-empty-state"><FlaskConical size={24}/><p>No laboratory results have been uploaded for this patient.</p></div></div>}
+                  {patientRecordTab === "Documents" && <div className="record-content"><div className="record-section-heading"><div><h3>Patient documents</h3><p>Clinical documents and generated medical summaries</p></div><button className="btn btn-secondary" onClick={()=>notify("Document upload will be enabled with private Cloudflare R2 storage.")}><Upload size={14}/> Add document</button></div><div className="record-info-card record-empty-state"><FileText size={24}/><p>No documents are attached to this patient profile.</p></div></div>}
+                  {patientRecordTab === "Family" && <div className="record-content"><div className="record-section-heading"><div><h3>Family members</h3><p>Separate patient records connected by the shared family card number</p></div></div><div className="record-info-card">{selectedPatient.category==="Family" ? patients.filter(p=>p.category==="Family" && p.id.replace(/[a-z]$/,"")===selectedPatient.id.replace(/[a-z]$/,"")).map(p=><div className="record-list-row" key={p.id}><div className="tiny-avatar">{p.initials}</div><span><strong>{p.name}</strong><small>{p.id} · {p.familyRelationship || "Family member"}</small></span><button className="text-link" onClick={()=>{setSelectedPatient(p);setPatientRecordTab("Summary");}}>Open record <ChevronRight size={13}/></button></div>) : <div className="record-empty-state">This patient is registered as an individual, not under a family card.</div>}</div></div>}
+                </div>
+                <aside className="patient-side-panel">
+                  <div className="patient-side-heading">Patient details</div>
+                  <div className="patient-side-profile"><div className="avatar">{selectedPatient.initials}</div><strong>{selectedPatient.name}</strong><span>{selectedPatient.id}</span></div>
+                  <div className="patient-side-group"><span>Age</span><strong>{selectedPatient.age} years</strong></div>
+                  <div className="patient-side-group"><span>Gender</span><strong>{selectedPatient.gender}</strong></div>
+                  <div className="patient-side-group"><span>Phone</span><strong>{selectedPatient.phone}</strong></div>
+                  <div className="patient-side-group"><span>Last visit</span><strong>{selectedPatient.lastVisit}</strong></div>
+                  <div className="patient-side-group"><span>Registration</span><strong>{selectedPatient.category}</strong></div>
+                  <div className="patient-side-help"><ShieldCheck size={15}/><span>Patient information is restricted to authorized hospital staff.</span></div>
+                </aside>
               </div>
             </section> : <section className="panel"><div className="panel-head"><div><div className="panel-title">Patient directory</div><div className="panel-sub">{filteredPatients.length} matching demonstration profiles</div></div><div className="toolbar"><div className="search-box" style={{width:220}}><Search size={14}/><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or card number"/></div><button className="btn btn-primary" onClick={() => setModal("patient")}><Plus size={14}/> Add patient</button></div></div>
               <div className="table-wrap"><table className="data-table"><thead><tr><th>Patient name</th><th>Card number</th><th>Age / Gender</th><th>Registration</th><th>Last visit</th><th>Status</th><th></th></tr></thead><tbody>
