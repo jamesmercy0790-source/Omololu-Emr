@@ -4,7 +4,7 @@ export function getIntegrationReadiness() {
   return {
     supabaseConfigured: Boolean(supabaseUrl && publishableKey && process.env.SUPABASE_SECRET_KEY),
     storageConfigured: Boolean(process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET_NAME),
-    emailConfigured: Boolean(process.env.EMAIL_API_KEY && process.env.EMAIL_FROM_ADDRESS),
+    emailConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_PORT && process.env.SMTP_USER && process.env.SMTP_PASSWORD && process.env.EMAIL_FROM_ADDRESS),
   };
 }
 
