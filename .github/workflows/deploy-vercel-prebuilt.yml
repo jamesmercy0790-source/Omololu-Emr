@@ -34,6 +34,8 @@ jobs:
 
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
 
       - name: Type-check application
         run: npm run typecheck
