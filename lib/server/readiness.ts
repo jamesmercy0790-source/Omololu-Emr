@@ -1,7 +1,8 @@
 export function getIntegrationReadiness() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
   return {
-    mode: "demo" as const,
-    supabaseConfigured: Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+    supabaseConfigured: Boolean(supabaseUrl && publishableKey && process.env.SUPABASE_SECRET_KEY),
     storageConfigured: Boolean(process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_BUCKET_NAME),
     emailConfigured: Boolean(process.env.EMAIL_API_KEY && process.env.EMAIL_FROM_ADDRESS),
   };
@@ -9,7 +10,7 @@ export function getIntegrationReadiness() {
 
 export function unavailableResponse(service: string) {
   return Response.json(
-    { ok: false, mode: "demo", error: `${service} integration is not configured yet.`, code: "INTEGRATION_NOT_CONFIGURED" },
+    { ok: false, error: `${service} is temporarily unavailable because its required integration is not configured.`, code: "SERVICE_UNAVAILABLE" },
     { status: 503, headers: { "Cache-Control": "no-store, max-age=0" } },
   );
 }
