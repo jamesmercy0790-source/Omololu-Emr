@@ -1,0 +1,328 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { createBrowserClient } from "@supabase/ssr";
+import {
+  Activity, AlertCircle, ArrowDownToLine, ArrowRight, Bell, CalendarDays, Check,
+  ChevronRight, ClipboardList, Clock3, FilePlus2, FileText, FlaskConical, FolderHeart,
+  HeartPulse, LayoutDashboard, LogOut, Mail, Menu, Plus, Printer, Search, Settings2,
+  ShieldCheck, Stethoscope, Upload, UserCog, UserPlus, Users, X
+} from "lucide-react";
+
+type Staff = { id:string; full_name:string; email:string; role:string; is_active:boolean };
+type Patient = {
+  id:string; card_number:string; category:"individual"|"family"; family_group_id:string|null;
+  family_suffix:string|null; family_relationship:string|null; full_name:string; date_of_birth:string|null;
+  gender:string|null; phone:string|null; email:string|null; address:string|null; blood_group:string|null;
+  genotype:string|null; insurance_provider:string|null; insurance_number:string|null;
+  emergency_contact_name:string|null; emergency_contact_relationship:string|null; emergency_contact_phone:string|null;
+  status:string; created_at:string; updated_at:string;
+};
+type Appointment = { id:string; patient_id:string; scheduled_at:string; duration_minutes:number; reason:string|null; status:string; notes:string|null; patients?:{id:string;card_number:string;full_name:string;phone:string|null} };
+type Encounter = { id:string; patient_id:string; encounter_date:string; chief_complaint:string|null; history_of_present_illness:string|null; review_of_systems:Record<string,unknown>; examination_notes:string|null; assessment:string|null; diagnosis:string|null; treatment_plan:string|null; follow_up_date:string|null; status:string; signed_at:string|null; encounter_diagnoses?:Array<{id:string;diagnosis_name:string;code:string|null;is_primary:boolean}> };
+type Vital = { id:string; patient_id:string; measured_at:string; height_cm:number|null; weight_kg:number|null; bmi:number|null; temperature_c:number|null; systolic_bp:number|null; diastolic_bp:number|null; pulse_bpm:number|null; respiratory_rate:number|null; oxygen_saturation:number|null; blood_glucose:number|null; notes:string|null };
+type RecordItem = Record<string, any>;
+type ModalKind = "patient"|"appointment"|"encounter"|"vitals"|"prescription"|"allergy"|"condition"|"family-history"|"diagnosis"|"staff"|"questionnaire"|"template"|null;
+type TabName = "Summary"|"Consultations"|"Diagnoses"|"Medication"|"Laboratory"|"Documents"|"Family"|"Questionnaires";
+
+const nav = [
+  { key:"Overview", label:"Overview", icon:LayoutDashboard, group:"WORKSPACE" },
+  { key:"Patients", label:"Patients", icon:Users, group:"WORKSPACE" },
+  { key:"Appointments", label:"Appointments", icon:CalendarDays, group:"WORKSPACE" },
+  { key:"Laboratory", label:"Laboratory", icon:FlaskConical, group:"CLINICAL" },
+  { key:"Medical Records", label:"Medical Records", icon:FolderHeart, group:"CLINICAL" },
+  { key:"Prescriptions", label:"Prescriptions", icon:ClipboardList, group:"CLINICAL" },
+  { key:"Staff & Access", label:"Staff & Access", icon:UserCog, group:"MANAGEMENT" },
+  { key:"Settings", label:"Settings", icon:Settings2, group:"MANAGEMENT" },
+];
+
+async function api(path:string, method="GET", body?:unknown) {
+  const response = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type":"application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache:"no-store",
+  });
+  const result = await response.json().catch(()=>({}));
+  if (!response.ok || !result.ok) throw new Error(result.error || "The request could not be completed.");
+  return result;
+}
+
+function localDateTime(value?:Date) {
+  const date=value??new Date(Date.now()+60*60*1000);
+  const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
+  return local.toISOString().slice(0,16);
+}
+function initials(name:string) { return name.split(" ").filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase() || "PT"; }
+function ageOf(dob:string|null) { if(!dob)return "—"; const d=new Date(dob); if(Number.isNaN(d.getTime()))return "—"; let age=new Date().getFullYear()-d.getFullYear(); const m=new Date().getMonth()-d.getMonth(); if(m<0||(m===0&&new Date().getDate()<d.getDate()))age--; return String(age); }
+function dateLabel(value?:string|null) { return value ? new Date(value).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) : "—"; }
+function dateTimeLabel(value?:string|null) { return value ? new Date(value).toLocaleString(undefined,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "—"; }
+function Status({value}:{value:string}) {
+  const label=value.replaceAll("_"," ");
+  const tone=["active","confirmed","checked_in","completed","reviewed","signed"].includes(value)?"pill-green":["pending","scheduled","draft","uploaded"].includes(value)?"pill-amber":"pill-blue";
+  return <span className={"pill "+tone}>{label}</span>;
+}
+function Field({label,value,onChange,type="text",placeholder="",required=false,options}:{label:string;value:string;onChange:(v:string)=>void;type?:string;placeholder?:string;required?:boolean;options?:string[]}) {
+  return <label className="form-field"><span>{label}{required?" *":""}</span>{options?<select className="form-control" value={value} required={required} onChange={e=>onChange(e.target.value)}>{options.map(o=><option key={o} value={o}>{o}</option>)}</select>:<input className="form-control" type={type} value={value} required={required} placeholder={placeholder} onChange={e=>onChange(e.target.value)}/>}</label>;
+}
+function Area({label,value,onChange,placeholder=""}:{label:string;value:string;onChange:(v:string)=>void;placeholder?:string}) {
+  return <label className="form-field full"><span>{label}</span><textarea className="form-control record-textarea" value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)}/></label>;
+}
+
+export default function HealthDesk() {
+  const router=useRouter();
+  const [active,setActive]=useState("Overview");
+  const [staff,setStaff]=useState<Staff|null>(null);
+  const [patients,setPatients]=useState<Patient[]>([]);
+  const [appointments,setAppointments]=useState<Appointment[]>([]);
+  const [prescriptions,setPrescriptions]=useState<RecordItem[]>([]);
+  const [staffList,setStaffList]=useState<Staff[]>([]);
+  const [counts,setCounts]=useState({patients:0,upcoming_appointments:0,laboratory_results:0,consultations:0});
+  const [query,setQuery]=useState("");
+  const [selectedPatient,setSelectedPatient]=useState<Patient|null>(null);
+  const [tab,setTab]=useState<TabName>("Summary");
+  const [encounters,setEncounters]=useState<Encounter[]>([]);
+  const [vitals,setVitals]=useState<Vital[]>([]);
+  const [allergies,setAllergies]=useState<RecordItem[]>([]);
+  const [conditions,setConditions]=useState<RecordItem[]>([]);
+  const [labs,setLabs]=useState<RecordItem[]>([]);
+  const [documents,setDocuments]=useState<RecordItem[]>([]);
+  const [familyHistory,setFamilyHistory]=useState<RecordItem[]>([]);
+  const [questionnaires,setQuestionnaires]=useState<RecordItem[]>([]);
+  const [questionnaireResponses,setQuestionnaireResponses]=useState<RecordItem[]>([]);
+  const [audit,setAudit]=useState<RecordItem[]>([]);
+  const [health,setHealth]=useState<RecordItem|null>(null);
+  const [modal,setModal]=useState<ModalKind>(null);
+  const [form,setForm]=useState<Record<string,string>>({});
+  const [file,setFile]=useState<File|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [toast,setToast]=useState("");
+  const [mobileOpen,setMobileOpen]=useState(false);
+  const [appointmentDate,setAppointmentDate]=useState(new Date().toISOString().slice(0,10));
+  const [calendarMode,setCalendarMode]=useState<"day"|"week">("day");
+
+  const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3500);};
+  const setValue=(key:string,value:string)=>setForm(current=>({...current,[key]:value}));
+  const refreshPatients=useCallback(async()=>{const r=await api("/api/patients?limit=200");setPatients(r.patients??[]);},[]);
+  const refreshAppointments=useCallback(async()=>{const start=new Date(appointmentDate+"T00:00:00");const end=new Date(start);end.setDate(end.getDate()+(calendarMode==="week"?7:1));const r=await api("/api/appointments?from="+encodeURIComponent(start.toISOString())+"&to="+encodeURIComponent(end.toISOString()));setAppointments(r.appointments??[]);},[appointmentDate,calendarMode]);
+  const refreshOverview=useCallback(async()=>{const r=await api("/api/overview");setCounts(r.counts);},[]);
+  const refreshPrescriptions=useCallback(async()=>{const r=await api("/api/prescriptions");setPrescriptions(r.prescriptions??[]);},[]);
+  const refreshStaff=useCallback(async()=>{if(staff?.role!=="doctor")return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role]);
+
+  useEffect(()=>{
+    let cancelled=false;
+    Promise.all([api("/api/me"),api("/api/patients?limit=200"),api("/api/overview"),api("/api/appointments"),api("/api/prescriptions")])
+      .then(([me,p,summary,a,rx])=>{if(cancelled)return;setStaff(me.staff);setPatients(p.patients??[]);setCounts(summary.counts);setAppointments(a.appointments??[]);setPrescriptions(rx.prescriptions??[]);})
+      .catch(error=>{if(!cancelled){notify(error.message);if(error.message.toLowerCase().includes("authentication"))router.replace("/login");}});
+    return()=>{cancelled=true;};
+  },[router]);
+
+  useEffect(()=>{refreshAppointments().catch(()=>{});},[refreshAppointments]);
+  useEffect(()=>{refreshStaff().catch(()=>{});},[refreshStaff]);
+  useEffect(()=>{if(active==="Settings"){api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}));if(staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(()=>{});}},[active,staff?.role]);
+
+  const loadPatientRecords=useCallback(async(patient:Patient)=>{
+    const id=encodeURIComponent(patient.id);
+    const paths=["/api/encounters?patient_id="+id,"/api/vitals?patient_id="+id,"/api/allergies?patient_id="+id,"/api/conditions?patient_id="+id,"/api/prescriptions?patient_id="+id,"/api/laboratory?patient_id="+id,"/api/documents?patient_id="+id,"/api/family-history?patient_id="+id,"/api/questionnaire-responses?patient_id="+id];
+    const results=await Promise.allSettled(paths.map(p=>api(p)));
+    const value=(i:number,key:string)=>results[i].status==="fulfilled"?(results[i] as PromiseFulfilledResult<RecordItem> ).value[key]??[]:[];
+    setEncounters(value(0,"encounters"));setVitals(value(1,"vitals"));setAllergies(value(2,"allergies"));setConditions(value(3,"conditions"));
+    setPrescriptions(value(4,"prescriptions"));setLabs(value(5,"results"));setDocuments(value(6,"documents"));setFamilyHistory(value(7,"history"));setQuestionnaireResponses(value(8,"responses"));
+  },[]);
+  useEffect(()=>{if(selectedPatient)loadPatientRecords(selectedPatient).catch(e=>notify(e.message));},[selectedPatient,loadPatientRecords]);
+
+  const filteredPatients=useMemo(()=>patients.filter(p=>[p.full_name,p.card_number,p.phone??""].some(v=>v.toLowerCase().includes(query.toLowerCase()))),[patients,query]);
+  const selectedFamilyMembers=useMemo(()=>{
+    if(!selectedPatient||selectedPatient.category!=="family")return [];
+    const prefix=selectedPatient.card_number.replace(/[a-z]$/i,"");
+    return patients.filter(p=>p.category==="family"&&p.card_number.replace(/[a-z]$/i,"")===prefix);
+  },[patients,selectedPatient]);
+
+  function openModal(kind:ModalKind){
+    const base:Record<string,string>={patient_id:selectedPatient?.id??"",category:"individual",gender:"Female",date_of_birth:"",family_suffix:"a",family_relationship:"father",scheduled_at:localDateTime(),duration_minutes:"30",severity:"unknown",status:"active",refills:"0",role:"records_staff",result_date:new Date().toISOString().slice(0,10),document_type:"General",relationship:"Father"};
+    setForm(base);setFile(null);setModal(kind);
+  }
+  function openPatient(patient:Patient){setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);}
+  async function refreshPatient(){if(selectedPatient){await refreshPatients();const r=await api("/api/patients/"+selectedPatient.id);setSelectedPatient(r.patient);await loadPatientRecords(r.patient);}}
+
+  async function uploadPatientFile(kind:"laboratory"|"document"){
+    if(!selectedPatient||!file)throw new Error("Choose a file first.");
+    const route=kind==="laboratory"?"/api/laboratory":"/api/documents";
+    const meta={patient_id:selectedPatient.id,file_name:file.name,content_type:file.type,file_size_bytes:file.size,
+      test_name:form.test_name||"Laboratory report",category:form.category||"",laboratory_name:form.laboratory_name||"",result_date:form.result_date||new Date().toISOString().slice(0,10),
+      document_type:form.document_type||"General",description:form.description||""};
+    const upload=await api(route,"POST",meta);
+    const sent=await fetch(upload.upload_url,{method:"PUT",headers:upload.required_headers,body:file});
+    if(!sent.ok)throw new Error("The file upload to private storage failed. Check the R2 bucket CORS configuration and try again.");
+    const saved=await api(route,"PUT",{...meta,storage_key:upload.storage_key});
+    if(kind==="laboratory")setLabs(v=>[saved.result,...v]);else setDocuments(v=>[saved.document,...v]);
+    setFile(null);
+  }
+
+  async function submitModal(event:FormEvent<HTMLFormElement>){
+    event.preventDefault();setBusy(true);
+    try{
+      if(modal==="patient"){
+        const payload={...form,category:form.category,card_number:form.category==="family"?(form.family_base_card_number||"")+form.family_suffix:form.card_number};
+        await api("/api/patients","POST",payload);await refreshPatients();await refreshOverview();setModal(null);notify("Patient registered successfully.");
+      }else if(modal==="appointment"){
+        await api("/api/appointments","POST",{...form,scheduled_at:new Date(form.scheduled_at).toISOString(),duration_minutes:Number(form.duration_minutes)});await refreshAppointments();await refreshOverview();setModal(null);notify("Appointment scheduled.");
+      }else if(modal==="encounter"){
+        await api("/api/encounters","POST",{...form,patient_id:selectedPatient?.id});await refreshPatient();setModal(null);notify("Consultation draft saved.");
+      }else if(modal==="vitals"){
+        await api("/api/vitals","POST",{...form,patient_id:selectedPatient?.id});await refreshPatient();setModal(null);notify("Patient measurements saved.");
+      }else if(modal==="prescription"){
+        await api("/api/prescriptions","POST",{...form,patient_id:selectedPatient?.id,refills:Number(form.refills||0)});await refreshPatient();await refreshPrescriptions();setModal(null);notify("Prescription recorded.");
+      }else if(modal==="allergy"){
+        await api("/api/allergies","POST",{...form,patient_id:selectedPatient?.id});await refreshPatient();setModal(null);notify("Allergy recorded.");
+      }else if(modal==="condition"){
+        await api("/api/conditions","POST",{...form,patient_id:selectedPatient?.id});await refreshPatient();setModal(null);notify("Condition recorded.");
+      }else if(modal==="family-history"){
+        await api("/api/family-history","POST",{...form,patient_id:selectedPatient?.id,age_at_diagnosis:form.age_at_diagnosis?Number(form.age_at_diagnosis):null});await refreshPatient();setModal(null);notify("Family history saved.");
+      }else if(modal==="diagnosis"){
+        let encounter=encounters[0];
+        if(!encounter){const created=await api("/api/encounters","POST",{patient_id:selectedPatient?.id,diagnosis:form.diagnosis_name});encounter=created.encounter;setEncounters(v=>[encounter!,...v]);}
+        await api("/api/diagnoses","POST",{...form,patient_id:selectedPatient?.id,encounter_id:encounter.id});await refreshPatient();setModal(null);notify("Diagnosis added.");
+      }else if(modal==="staff"){
+        await api("/api/staff","POST",form);await refreshStaff();setModal(null);notify("Staff invitation sent.");
+      }else if(modal==="questionnaire"){
+        const questions=(form.questions||"").split("\n").map(x=>x.trim()).filter(Boolean).map((label,i)=>({id:"q"+(i+1),label,type:"text",required:true}));
+        if(!questions.length)throw new Error("Enter at least one question.");
+        await api("/api/questionnaires","POST",{title:form.title,description:form.description,schema:questions});const r=await api("/api/questionnaires");setQuestionnaires(r.questionnaires??[]);setModal(null);notify("Questionnaire created.");
+      }else if(modal==="template"){
+        await api("/api/note-templates","POST",{name:form.name,category:form.category||"consultation",content:{chief_complaint:form.chief_complaint||"",history:form.history||"",examination:form.examination||"",assessment:form.assessment||"",plan:form.plan||""}});setModal(null);notify("Clinical note template saved.");
+      }
+    }catch(error){notify(error instanceof Error?error.message:"The action failed.");}
+    finally{setBusy(false);}
+  }
+
+  async function signEncounter(encounter:Encounter){
+    if(!window.confirm("Sign this consultation? A signed note will be locked against editing."))return;
+    try{await api("/api/encounters/"+encounter.id,"PATCH",{action:"sign"});await refreshPatient();notify("Consultation signed.");}
+    catch(e){notify(e instanceof Error?e.message:"Unable to sign consultation.");}
+  }
+  async function updateAppointmentStatus(a:Appointment,status:string){
+    try{await api("/api/appointments/"+a.id,"PATCH",{status});await refreshAppointments();notify("Appointment status updated.");}
+    catch(e){notify(e instanceof Error?e.message:"Unable to update appointment.");}
+  }
+  async function openPrivateFile(id:string,kind:"laboratory"|"document"){
+    try{const r=await api("/api/files/"+id+"?kind="+kind);window.open(r.url,"_blank","noopener,noreferrer");}
+    catch(e){notify(e instanceof Error?e.message:"Unable to open file.");}
+  }
+  async function signOut(){
+    const url=process.env.NEXT_PUBLIC_SUPABASE_URL;const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    if(url&&key){const client=createBrowserClient(url,key);await client.auth.signOut();}
+    router.replace("/login");router.refresh();
+  }
+
+  const isDoctor=staff?.role==="doctor";
+  const pageDescription:Record<string,string>={Overview:"Hospital activity and upcoming care.",Patients:"Register, search and manage patient profiles.",Appointments:"Daily and weekly patient scheduling.",Laboratory:"Patient laboratory uploads and results.", "Medical Records":"Clinical history, documents and patient summaries.",Prescriptions:"Medication records and prescription history.","Staff & Access":"Invite staff and manage role-based access.",Settings:"System health, audit history and clinical templates."};
+  const dateRange=appointments.filter(a=>new Date(a.scheduled_at).toDateString()===new Date(appointmentDate+"T00:00:00").toDateString());
+
+  return <div className="app-shell">
+    <aside className={"sidebar "+(mobileOpen?"open":"")}>
+      <div className="brand"><div className="brand-mark">OH</div><div><div className="brand-name">Omololu Health Desk</div><div className="brand-sub">Clinical workspace</div></div></div>
+      {["WORKSPACE","CLINICAL","MANAGEMENT"].map(group=><div key={group}><div className="nav-label">{group}</div><div className="nav-list">{nav.filter(n=>n.group===group).map(item=>{const Icon=item.icon;return <button key={item.key} className={"nav-item "+(active===item.key?"active":"")} onClick={()=>{setActive(item.key);setMobileOpen(false);setSelectedPatient(null);}}><Icon size={16}/><span>{item.label}</span></button>;})}</div></div>)}
+      <div className="sidebar-bottom"><div className="security-note"><strong><ShieldCheck size={14}/> Private workspace</strong><p>Clinical records are available only to active, authorized hospital staff.</p></div><div className="profile-mini"><div className="avatar">{initials(staff?.full_name||"Doctor")}</div><div><div className="profile-name">{staff?.full_name||"Loading staff…"}</div><div className="profile-role">{staff?.role?.replaceAll("_"," ")||"Staff"}</div></div><button className="icon-btn" style={{marginLeft:"auto",background:"transparent",border:0,color:"#9fb4bd"}} aria-label="Sign out" onClick={signOut}><LogOut size={15}/></button></div></div>
+    </aside>
+
+    <main className="main">
+      <header className="topbar"><div style={{display:"flex",alignItems:"center",gap:12}}><button className="icon-btn mobile-menu" aria-label="Open menu" onClick={()=>setMobileOpen(!mobileOpen)}><Menu size={17}/></button><div className="crumb">Omololu Hospital <span style={{margin:"0 8px",color:"#c2cbd0"}}>/</span><strong>{active}</strong></div></div><div className="top-actions"><label className="search-box"><Search size={15}/><input value={query} onChange={e=>{setQuery(e.target.value);if(e.target.value)setActive("Patients");}} placeholder="Search patients or card number…"/></label><button className="icon-btn" aria-label="Refresh dashboard" onClick={()=>{refreshPatients();refreshOverview();refreshAppointments();}}><Bell size={16}/></button><div className="avatar" style={{width:34,height:34}}>{initials(staff?.full_name||"Doctor")}</div></div></header>
+
+      <div className="main-content">
+        <div className="page-heading"><div><div className="eyebrow">OMOLOLU HOSPITAL · HEALTH DESK</div><h1 className="page-title">{active==="Overview"?"Hospital overview":active}</h1><p className="page-subtitle">{pageDescription[active]}</p></div><div className="toolbar">
+          {active==="Patients"&&!selectedPatient&&<button className="btn btn-primary" onClick={()=>openModal("patient")}><Plus size={15}/> Register patient</button>}
+          {active==="Appointments"&&<button className="btn btn-primary" onClick={()=>openModal("appointment")}><Plus size={15}/> New appointment</button>}
+          {active==="Staff & Access"&&isDoctor&&<button className="btn btn-primary" onClick={()=>openModal("staff")}><UserPlus size={15}/> Invite staff</button>}
+          {active==="Overview"&&<button className="btn btn-primary" onClick={()=>openModal("patient")}><Plus size={15}/> New patient</button>}
+        </div></div>
+
+        {active==="Overview"&&<>
+          <div className="stats-grid">
+            <div className="stat-card"><div className="stat-top">Registered patients <span className="stat-icon"><Users size={16}/></span></div><div className="stat-value">{counts.patients}</div><div className="stat-foot">Patient profiles in the database</div></div>
+            <div className="stat-card"><div className="stat-top">Upcoming appointments <span className="stat-icon"><CalendarDays size={16}/></span></div><div className="stat-value">{counts.upcoming_appointments}</div><div className="stat-foot">Scheduled and active bookings</div></div>
+            <div className="stat-card"><div className="stat-top">Laboratory results <span className="stat-icon"><FlaskConical size={16}/></span></div><div className="stat-value">{counts.laboratory_results}</div><div className="stat-foot">Stored patient reports</div></div>
+            <div className="stat-card"><div className="stat-top">Consultations <span className="stat-icon"><FileText size={16}/></span></div><div className="stat-value">{counts.consultations}</div><div className="stat-foot">Clinical encounters</div></div>
+          </div>
+          <div className="content-grid"><section className="panel"><div className="panel-head"><div><div className="panel-title">Recently registered patients</div><div className="panel-sub">Latest patient profiles</div></div><button className="text-link" onClick={()=>setActive("Patients")}>View all <ArrowRight size={12}/></button></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Card number</th><th>Age / Gender</th><th>Status</th></tr></thead><tbody>{patients.slice(0,6).map(p=><tr key={p.id} onClick={()=>openPatient(p)} style={{cursor:"pointer"}}><td><div className="patient-cell"><div className="tiny-avatar">{initials(p.full_name)}</div><div><strong>{p.full_name}</strong><small>{p.phone||"No phone recorded"}</small></div></div></td><td>{p.card_number}</td><td>{ageOf(p.date_of_birth)} · {p.gender||"—"}</td><td><Status value={p.status}/></td></tr>)}{!patients.length&&<tr><td colSpan={4}><div className="empty-state">No patients registered yet.</div></td></tr>}</tbody></table></div></section><div style={{display:"grid",gap:16,alignContent:"start"}}><section className="panel"><div className="panel-head"><div><div className="panel-title">Quick actions</div><div className="panel-sub">Common hospital tasks</div></div></div><div className="quick-grid"><button className="quick-action" onClick={()=>openModal("patient")}><UserPlus size={17}/><strong>Register patient</strong><span>Create a new patient profile</span></button><button className="quick-action" onClick={()=>openModal("appointment")}><CalendarDays size={17}/><strong>Schedule appointment</strong><span>Add to the daily calendar</span></button><button className="quick-action" onClick={()=>setActive("Laboratory")}><FlaskConical size={17}/><strong>Laboratory</strong><span>Review patient reports</span></button><button className="quick-action" onClick={()=>setActive("Medical Records")}><FileText size={17}/><strong>Medical records</strong><span>Open patient history</span></button></div></section><section className="panel"><div className="panel-head"><div><div className="panel-title">Next appointments</div><div className="panel-sub">Upcoming schedule</div></div><button className="text-link" onClick={()=>setActive("Appointments")}>Calendar</button></div><div className="activity-list">{appointments.slice(0,5).map(a=><div className="activity-item" key={a.id}><div className="activity-icon"><Clock3 size={14}/></div><div className="activity-copy"><strong>{a.patients?.full_name||"Patient"}</strong><div>{dateTimeLabel(a.scheduled_at)} · {a.reason||"Appointment"}</div><div className="activity-time"><Status value={a.status}/></div></div></div>)}{!appointments.length&&<div className="record-empty-state">No upcoming appointments.</div>}</div></section></div></div>
+        </>}
+
+        {active==="Patients"&&<>
+          {selectedPatient?<section className="panel patient-record">
+            <div className="patient-record-toolbar"><button className="text-link" onClick={()=>setSelectedPatient(null)}>← Patient directory</button><div className="toolbar"><button className="btn btn-secondary" onClick={()=>window.print()}><Printer size={14}/> Print record</button><button className="btn btn-secondary" onClick={()=>openModal("appointment")}><CalendarDays size={14}/> Appointment</button></div></div>
+            <div className="patient-identity"><div className="avatar patient-avatar-large">{initials(selectedPatient.full_name)}</div><div className="patient-identity-copy"><div className="eyebrow">PATIENT RECORD · {selectedPatient.card_number}</div><h2>{selectedPatient.full_name}</h2><div className="patient-meta">{ageOf(selectedPatient.date_of_birth)} years <span>·</span>{selectedPatient.gender||"Gender not recorded"}<span>·</span>{selectedPatient.category} patient<span>·</span>{selectedPatient.phone||"No phone"}</div></div><div className="patient-identity-status"><Status value={selectedPatient.status}/></div></div>
+            <div className="record-tabs" role="tablist" aria-label="Patient record sections">{(["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"] as TabName[]).map(t=><button key={t} role="tab" aria-selected={tab===t} className={"record-tab "+(tab===t?"active":"")} onClick={()=>setTab(t)}>{t}</button>)}</div>
+            {tab==="Summary"&&<div className="record-content">
+              <div className="record-section-heading"><div><h3>Patient overview</h3><p>Demographics, clinical alerts and recent measurements</p></div><button className="btn btn-primary" onClick={()=>openModal("vitals")}><Plus size={14}/> Record vitals</button></div>
+              <div className="record-summary-grid">
+                <div className="record-info-card"><div className="record-card-title">Personal information</div><dl><div><dt>Full name</dt><dd>{selectedPatient.full_name}</dd></div><div><dt>Card number</dt><dd>{selectedPatient.card_number}</dd></div><div><dt>Date of birth / Age</dt><dd>{dateLabel(selectedPatient.date_of_birth)} · {ageOf(selectedPatient.date_of_birth)} yrs</dd></div><div><dt>Gender</dt><dd>{selectedPatient.gender||"—"}</dd></div><div><dt>Phone</dt><dd>{selectedPatient.phone||"—"}</dd></div><div><dt>Email</dt><dd>{selectedPatient.email||"—"}</dd></div><div><dt>Address</dt><dd>{selectedPatient.address||"—"}</dd></div></dl></div>
+                <div className="record-info-card"><div className="record-card-title">Clinical alerts & allergies</div>{allergies.map(a=><div className="record-empty-line" key={a.id}><AlertCircle size={15}/><span>{a.allergen} · {a.severity} {a.reaction?"· "+a.reaction:""}</span></div>)}{!allergies.length&&<div className="record-empty-line"><ShieldCheck size={15}/><span>No allergies recorded</span></div>}<div className="record-card-title" style={{marginTop:16}}>Active conditions</div>{conditions.filter(c=>c.status==="active").map(c=><div className="record-empty-line" key={c.id}><HeartPulse size={15}/><span>{c.condition_name}</span></div>)}{!conditions.length&&<div className="record-empty-line"><HeartPulse size={15}/><span>No active conditions recorded</span></div>}</div>
+                <div className="record-info-card"><div className="record-card-title">Latest measurements</div>{vitals[0]?<dl><div><dt>Blood pressure</dt><dd>{vitals[0].systolic_bp??"—"}/{vitals[0].diastolic_bp??"—"} mmHg</dd></div><div><dt>Pulse</dt><dd>{vitals[0].pulse_bpm??"—"} bpm</dd></div><div><dt>Temperature</dt><dd>{vitals[0].temperature_c??"—"} °C</dd></div><div><dt>Weight / Height</dt><dd>{vitals[0].weight_kg??"—"} kg / {vitals[0].height_cm??"—"} cm</dd></div><div><dt>BMI</dt><dd>{vitals[0].bmi??"—"}</dd></div><div><dt>Measured</dt><dd>{dateTimeLabel(vitals[0].measured_at)}</dd></div></dl>:<div className="record-empty-state">No measurements recorded yet.</div>}</div>
+                <div className="record-info-card"><div className="record-card-title">Insurance & emergency contact</div><dl><div><dt>Insurance</dt><dd>{selectedPatient.insurance_provider||"—"}</dd></div><div><dt>Policy / ID</dt><dd>{selectedPatient.insurance_number||"—"}</dd></div><div><dt>Emergency contact</dt><dd>{selectedPatient.emergency_contact_name||"—"}</dd></div><div><dt>Relationship</dt><dd>{selectedPatient.emergency_contact_relationship||"—"}</dd></div><div><dt>Phone</dt><dd>{selectedPatient.emergency_contact_phone||"—"}</dd></div></dl></div>
+              </div>
+              <div className="record-info-card section-gap"><div className="record-card-title">Growth and measurement history</div>{vitals.length>1?<div className="table-wrap"><table className="data-table"><thead><tr><th>Date</th><th>Height (cm)</th><th>Weight (kg)</th><th>BMI</th><th>BP</th></tr></thead><tbody>{vitals.map(v=><tr key={v.id}><td>{dateLabel(v.measured_at)}</td><td>{v.height_cm??"—"}</td><td>{v.weight_kg??"—"}</td><td>{v.bmi??"—"}</td><td>{v.systolic_bp??"—"}/{v.diastolic_bp??"—"}</td></tr>)}</tbody></table></div>:<div className="record-empty-state">Add measurements over time to build the patient's growth and vital-sign history.</div>}</div>
+            </div>}
+            {tab==="Consultations"&&<div className="record-content"><div className="record-section-heading"><div><h3>Consultation history</h3><p>Clinical notes, review of systems, examination and treatment plans</p></div><button className="btn btn-primary" onClick={()=>openModal("encounter")}><Plus size={14}/> New consultation</button></div>{encounters.map(e=><div className="record-info-card record-timeline" key={e.id}><div className="row" style={{display:"flex",justifyContent:"space-between",gap:12}}><strong>{dateTimeLabel(e.encounter_date)}</strong><Status value={e.status}/></div><p><strong>Presenting complaint:</strong> {e.chief_complaint||"—"}</p><p><strong>History:</strong> {e.history_of_present_illness||"—"}</p><p><strong>Examination:</strong> {e.examination_notes||"—"}</p><p><strong>Assessment:</strong> {e.assessment||e.diagnosis||"—"}</p><p><strong>Treatment plan:</strong> {e.treatment_plan||"—"}</p>{e.follow_up_date&&<p><strong>Follow-up:</strong> {dateLabel(e.follow_up_date)}</p>}{e.status==="draft"&&isDoctor&&<button className="btn btn-secondary" onClick={()=>signEncounter(e)}><Check size={13}/> Review & sign</button>}</div>)}{!encounters.length&&<div className="record-empty-state">No consultations have been recorded.</div>}</div>}
+            {tab==="Diagnoses"&&<div className="record-content"><div className="record-section-heading"><div><h3>Diagnoses and problem list</h3><p>Primary and secondary diagnoses linked to consultations</p></div><button className="btn btn-primary" onClick={()=>openModal("diagnosis")}><Plus size={14}/> Add diagnosis</button></div>{encounters.flatMap(e=>(e.encounter_diagnoses??[]).map(d=>({...d,encounterDate:e.encounter_date}))).map(d=><div className="record-list-row" key={d.id}><HeartPulse size={16}/><span>{d.diagnosis_name}<small>{d.code||"No code"} · {dateLabel(d.encounterDate)}</small></span>{d.is_primary&&<Status value="primary"/>}</div>)}{encounters.filter(e=>e.diagnosis).map(e=><div className="record-list-row" key={e.id}><HeartPulse size={16}/><span>{e.diagnosis}<small>Consultation · {dateLabel(e.encounter_date)}</small></span></div>)}{!encounters.some(e=>e.diagnosis||(e.encounter_diagnoses??[]).length)&&<div className="record-empty-state">No diagnoses recorded yet.</div>}</div>}
+            {tab==="Medication"&&<div className="record-content"><div className="record-section-heading"><div><h3>Medication and prescriptions</h3><p>Prescription details and medication history</p></div>{isDoctor&&<button className="btn btn-primary" onClick={()=>openModal("prescription")}><Plus size={14}/> New prescription</button>}</div>{prescriptions.map(p=><div className="record-list-row" key={p.id}><ClipboardList size={16}/><span>{p.medication_name}<small>{[p.dosage,p.route,p.frequency,p.duration].filter(Boolean).join(" · ")} · {dateLabel(p.created_at)}</small>{p.instructions&&<small>{p.instructions}</small>}</span><Status value={p.status}/></div>)}{!prescriptions.length&&<div className="record-empty-state">No prescriptions have been issued for this patient.</div>}</div>}
+            {tab==="Laboratory"&&<div className="record-content"><div className="record-section-heading"><div><h3>Laboratory results</h3><p>Private patient-specific reports stored in Cloudflare R2</p></div><button className="btn btn-primary" onClick={()=>openModal("laboratory" as ModalKind)}><Upload size={14}/> Upload result</button></div>{labs.map(l=><div className="record-list-row" key={l.id}><FlaskConical size={16}/><span>{l.test_name}<small>{l.original_file_name} · {dateLabel(l.result_date)} · {(l.file_size_bytes/1024/1024).toFixed(2)} MB</small></span><Status value={l.status}/><button className="text-link" onClick={()=>openPrivateFile(l.id,"laboratory")}>Open</button></div>)}{!labs.length&&<div className="record-empty-state">No laboratory results uploaded for this patient.</div>}</div>}
+            {tab==="Documents"&&<div className="record-content"><div className="record-section-heading"><div><h3>Patient documents</h3><p>Clinical documents and patient-specific files</p></div><button className="btn btn-primary" onClick={()=>openModal("document" as ModalKind)}><Upload size={14}/> Add document</button></div>{documents.map(d=><div className="record-list-row" key={d.id}><FileText size={16}/><span>{d.original_file_name}<small>{d.document_type} · {dateLabel(d.created_at)}</small></span><button className="text-link" onClick={()=>openPrivateFile(d.id,"document")}>Open</button></div>)}{!documents.length&&<div className="record-empty-state">No documents attached to this patient.</div>}</div>}
+            {tab==="Family"&&<div className="record-content"><div className="record-section-heading"><div><h3>Family information</h3><p>Related patient cards and family medical history</p></div><button className="btn btn-primary" onClick={()=>openModal("family-history")}><Plus size={14}/> Add family history</button></div>{selectedPatient.category==="family"?selectedFamilyMembers.map(p=><div className="record-list-row" key={p.id}><div className="tiny-avatar">{initials(p.full_name)}</div><span>{p.full_name}<small>{p.card_number} · {p.family_relationship||"Family member"}</small></span><button className="text-link" onClick={()=>openPatient(p)}>Open profile</button></div>):<div className="record-empty-state">This patient is registered as an individual, not under a family card.</div>}<div className="record-card-title section-gap">Family history</div>{familyHistory.map(h=><div className="record-list-row" key={h.id}><HeartPulse size={15}/><span>{h.condition_name}<small>{h.relationship} · {h.family_member_name||"Family member"} · {h.age_at_diagnosis??"Age unknown"}</small></span></div>)}{!familyHistory.length&&<div className="record-empty-state">No family history recorded.</div>}</div>}
+            {tab==="Questionnaires"&&<div className="record-content"><div className="record-section-heading"><div><h3>Questionnaire assessments</h3><p>Symptom assessment and clinical screening responses</p></div><button className="btn btn-secondary" onClick={async()=>{try{const r=await api("/api/questionnaires");setQuestionnaires(r.questionnaires??[]);}catch(e){notify(e instanceof Error?e.message:"Unable to load questionnaires.");}}}>Refresh forms</button></div>{questionnaireResponses.map(r=><div className="record-list-row" key={r.id}><ClipboardList size={16}/><span>{r.questionnaires?.title||"Assessment"}<small>{dateTimeLabel(r.completed_at)} · {r.severity||"No severity recorded"}</small></span></div>)}{!questionnaireResponses.length&&<div className="record-empty-state">No questionnaire responses recorded.</div>}{isDoctor&&<button className="btn btn-secondary" onClick={()=>openModal("questionnaire")}>Create questionnaire</button>}</div>}
+          </section>:<section className="panel"><div className="panel-head"><div><div className="panel-title">Patient directory</div><div className="panel-sub">{filteredPatients.length} matching patient records</div></div><button className="btn btn-primary" onClick={()=>openModal("patient")}><Plus size={14}/> Register patient</button></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Card number</th><th>Age / Gender</th><th>Category</th><th>Phone</th><th>Status</th><th></th></tr></thead><tbody>{filteredPatients.map(p=><tr key={p.id}><td><div className="patient-cell"><div className="tiny-avatar">{initials(p.full_name)}</div><div><strong>{p.full_name}</strong><small>{p.email||"No email"}</small></div></div></td><td>{p.card_number}</td><td>{ageOf(p.date_of_birth)} · {p.gender||"—"}</td><td>{p.category}</td><td>{p.phone||"—"}</td><td><Status value={p.status}/></td><td><button className="icon-btn" aria-label={"Open "+p.full_name} onClick={()=>openPatient(p)}><ChevronRight size={15}/></button></td></tr>)}{!filteredPatients.length&&<tr><td colSpan={7}><div className="empty-state">No matching patient records. Register a patient to get started.</div></td></tr>}</tbody></table></div></section>}
+        </>}
+
+        {active==="Appointments"&&<section className="panel"><div className="panel-head"><div><div className="panel-title">Appointment calendar</div><div className="panel-sub">Schedule, check in, reschedule and complete visits</div></div><div className="toolbar"><input className="filter-input" type="date" value={appointmentDate} onChange={e=>setAppointmentDate(e.target.value)}/><button className={"btn "+(calendarMode==="day"?"btn-primary":"btn-secondary")} onClick={()=>setCalendarMode("day")}>Day</button><button className={"btn "+(calendarMode==="week"?"btn-primary":"btn-secondary")} onClick={()=>setCalendarMode("week")}>Week</button><button className="btn btn-primary" onClick={()=>openModal("appointment")}><Plus size={14}/> New appointment</button></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Date / Time</th><th>Patient</th><th>Reason</th><th>Duration</th><th>Status</th><th>Update</th></tr></thead><tbody>{appointments.map(a=><tr key={a.id}><td>{dateTimeLabel(a.scheduled_at)}</td><td><button className="text-link" onClick={()=>{const p=patients.find(x=>x.id===a.patient_id);if(p)openPatient(p);}}>{a.patients?.full_name||"Open patient"}</button></td><td>{a.reason||"General visit"}</td><td>{a.duration_minutes} min</td><td><Status value={a.status}/></td><td><select className="filter-input" value={a.status} onChange={e=>updateAppointmentStatus(a,e.target.value)}><option value="scheduled">Scheduled</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="no_show">No show</option></select></td></tr>)}{!appointments.length&&<tr><td colSpan={6}><div className="empty-state">No appointments in this date range.</div></td></tr>}</tbody></table></div></section>}
+
+        {active==="Laboratory"&&<section className="panel"><div className="panel-head"><div><div className="panel-title">Laboratory records</div><div className="panel-sub">Find a patient to view and upload their laboratory results</div></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Card number</th><th>Phone</th><th></th></tr></thead><tbody>{patients.map(p=><tr key={p.id}><td>{p.full_name}</td><td>{p.card_number}</td><td>{p.phone||"—"}</td><td><button className="text-link" onClick={()=>{openPatient(p);setTab("Laboratory");}}>Open laboratory <ChevronRight size={13}/></button></td></tr>)}</tbody></table></div></section>}
+
+        {active==="Medical Records"&&<section className="panel"><div className="panel-head"><div><div className="panel-title">Medical records index</div><div className="panel-sub">Open a patient to view consultations, diagnoses, medication and documents</div></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Patient</th><th>Card number</th><th>Date of birth</th><th>Record status</th><th></th></tr></thead><tbody>{patients.map(p=><tr key={p.id}><td>{p.full_name}</td><td>{p.card_number}</td><td>{dateLabel(p.date_of_birth)}</td><td><Status value={p.status}/></td><td><button className="text-link" onClick={()=>openPatient(p)}>Open record <ChevronRight size={13}/></button></td></tr>)}</tbody></table></div></section>}
+
+        {active==="Prescriptions"&&<section className="panel"><div className="panel-head"><div><div className="panel-title">Prescription history</div><div className="panel-sub">All issued prescriptions</div></div></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Medication</th><th>Patient</th><th>Dosage</th><th>Frequency</th><th>Duration</th><th>Date</th><th>Status</th></tr></thead><tbody>{prescriptions.map(p=><tr key={p.id}><td>{p.medication_name}</td><td>{patients.find(x=>x.id===p.patient_id)?.full_name||p.patient_id}</td><td>{p.dosage||"—"}</td><td>{p.frequency||"—"}</td><td>{p.duration||"—"}</td><td>{dateLabel(p.created_at)}</td><td><Status value={p.status}/></td></tr>)}{!prescriptions.length&&<tr><td colSpan={7}><div className="empty-state">No prescriptions have been issued.</div></td></tr>}</tbody></table></div></section>}
+
+        {active==="Staff & Access"&&<section className="panel"><div className="panel-head"><div><div className="panel-title">Staff accounts</div><div className="panel-sub">Doctor-managed invitations and role-based access</div></div>{isDoctor&&<button className="btn btn-primary" onClick={()=>openModal("staff")}><UserPlus size={14}/> Invite staff</button>}</div>{!isDoctor?<div className="record-empty-state">Staff administration is restricted to the primary doctor.</div>:<div className="table-wrap"><table className="data-table"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Access</th></tr></thead><tbody>{staffList.map(s=><tr key={s.id}><td>{s.full_name}{s.is_primary_doctor&&" · Primary doctor"}</td><td>{s.email}</td><td>{s.role.replaceAll("_"," ")}</td><td><Status value={s.is_active?"active":"inactive"}/></td><td>{!s.is_primary_doctor&&<button className="text-link" onClick={async()=>{try{await api("/api/staff","PATCH",{staff_id:s.id,is_active:!s.is_active});await refreshStaff();notify(s.is_active?"Staff access deactivated.":"Staff access reactivated.");}catch(e){notify(e instanceof Error?e.message:"Unable to update access.");}}}>{s.is_active?"Deactivate":"Reactivate"}</button>}</td></tr>)}</tbody></table></div>}</section>}
+
+        {active==="Settings"&&<><section className="panel"><div className="panel-head"><div><div className="panel-title">Integration health</div><div className="panel-sub">Server-side readiness status</div></div><button className="btn btn-secondary" onClick={()=>api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}))}>Refresh status</button></div><div className="activity-list">{["supabaseConfigured","storageConfigured","emailConfigured"].map(k=><div className="activity-item" key={k}><div className="activity-icon"><ShieldCheck size={14}/></div><div className="activity-copy" style={{flex:1}}><strong>{k==="supabaseConfigured"?"Supabase database and authentication":k==="storageConfigured"?"Private Cloudflare R2 storage":"Email delivery"}</strong><div className="activity-time">{health?.integrations?.[k]?"Configuration detected":"Configuration incomplete"}</div></div><Status value={health?.integrations?.[k]?"active":"pending"}/></div>)}</div></section>{isDoctor&&<><section className="panel section-gap"><div className="panel-head"><div><div className="panel-title">Clinical note templates</div><div className="panel-sub">Reusable consultation structures</div></div><button className="btn btn-secondary" onClick={()=>openModal("template")}><Plus size={14}/> New template</button></div></section><section className="panel section-gap"><div className="panel-head"><div><div className="panel-title">Questionnaire library</div><div className="panel-sub">Reusable symptom and screening assessments</div></div><button className="btn btn-secondary" onClick={()=>openModal("questionnaire")}><Plus size={14}/> New questionnaire</button></div></section><section className="panel section-gap"><div className="panel-head"><div><div className="panel-title">Audit history</div><div className="panel-sub">Recent sensitive actions</div></div></div><div className="activity-list">{audit.map(a=><div className="activity-item" key={a.id}><div className="activity-icon"><ShieldCheck size={14}/></div><div className="activity-copy"><strong>{a.action}</strong><div>{a.entity_type} · {a.entity_id||"—"}</div><div className="activity-time">{dateTimeLabel(a.created_at)}</div></div></div>)}{!audit.length&&<div className="record-empty-state">No audit events yet.</div>}</div></section></>}</>}
+      </div>
+    </main>
+
+    {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><form className="modal" onSubmit={submitModal}>
+      <div className="modal-head"><h2>{modal==="patient"?"Register patient":modal==="appointment"?"Schedule appointment":modal==="encounter"?"New consultation":modal==="vitals"?"Record vital signs":modal==="prescription"?"New prescription":modal==="allergy"?"Record allergy":modal==="condition"?"Add clinical condition":modal==="family-history"?"Add family history":modal==="diagnosis"?"Add diagnosis":modal==="staff"?"Invite staff member":modal==="questionnaire"?"Create questionnaire":modal==="template"?"Create note template":modal==="laboratory"?"Upload laboratory result":"Add patient document"}</h2><button type="button" className="icon-btn" aria-label="Close" onClick={()=>setModal(null)}><X size={16}/></button></div>
+      <div className="modal-body">
+        {modal==="patient"&&<div className="form-grid">
+          <Field label="Registration type" value={form.category||"individual"} onChange={v=>setValue("category",v)} options={["individual","family"]}/>
+          <Field label="Patient full name" value={form.full_name||""} onChange={v=>setValue("full_name",v)} required/>
+          {form.category==="family"?<><Field label="Family base card number" value={form.family_base_card_number||""} onChange={v=>setValue("family_base_card_number",v)} required/><Field label="Member suffix" value={form.family_suffix||"a"} onChange={v=>setValue("family_suffix",v)} options={["a","b","c","d","e","f","g","h","i","j"]}/><Field label="Family relationship" value={form.family_relationship||"father"} onChange={v=>setValue("family_relationship",v)} options={["father","mother","son","daughter","child","guardian","other"]}/></>:<Field label="Physical patient card number" value={form.card_number||""} onChange={v=>setValue("card_number",v)} required/>}
+          <Field label="Date of birth" value={form.date_of_birth||""} onChange={v=>setValue("date_of_birth",v)} type="date"/>
+          <Field label="Gender" value={form.gender||"Female"} onChange={v=>setValue("gender",v)} options={["Female","Male","Other","Prefer not to say"]}/>
+          <Field label="Phone number" value={form.phone||""} onChange={v=>setValue("phone",v)}/>
+          <Field label="Email" value={form.email||""} onChange={v=>setValue("email",v)} type="email"/>
+          <Field label="Blood group" value={form.blood_group||""} onChange={v=>setValue("blood_group",v)} options={["","A+","A-","B+","B-","AB+","AB-","O+","O-","Unknown"]}/>
+          <Field label="Genotype" value={form.genotype||""} onChange={v=>setValue("genotype",v)} options={["","AA","AS","SS","AC","SC","Unknown"]}/>
+          <Field label="Address" value={form.address||""} onChange={v=>setValue("address",v)}/>
+          <Field label="Insurance provider" value={form.insurance_provider||""} onChange={v=>setValue("insurance_provider",v)}/>
+          <Field label="Insurance number" value={form.insurance_number||""} onChange={v=>setValue("insurance_number",v)}/>
+          <Field label="Emergency contact name" value={form.emergency_contact_name||""} onChange={v=>setValue("emergency_contact_name",v)}/>
+          <Field label="Emergency contact relationship" value={form.emergency_contact_relationship||""} onChange={v=>setValue("emergency_contact_relationship",v)}/>
+          <Field label="Emergency contact phone" value={form.emergency_contact_phone||""} onChange={v=>setValue("emergency_contact_phone",v)}/>
+          <Area label="Registration notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/>
+        </div>}
+        {modal==="appointment"&&<div className="form-grid"><Field label="Patient" value={form.patient_id||selectedPatient?.id||""} onChange={v=>setValue("patient_id",v)} options={["",...patients.map(p=>p.id+" — "+p.full_name)]} /><Field label="Appointment date and time" value={form.scheduled_at||localDateTime()} onChange={v=>setValue("scheduled_at",v)} type="datetime-local" required/><Field label="Duration (minutes)" value={form.duration_minutes||"30"} onChange={v=>setValue("duration_minutes",v)} type="number"/><Field label="Reason for visit" value={form.reason||""} onChange={v=>setValue("reason",v)}/><Area label="Appointment notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="encounter"&&<div className="form-grid"><Area label="Presenting complaint" value={form.chief_complaint||""} onChange={v=>setValue("chief_complaint",v)}/><Area label="History of present illness" value={form.history_of_present_illness||""} onChange={v=>setValue("history_of_present_illness",v)}/><Area label="Review of systems" value={form.review_of_systems||""} onChange={v=>setValue("review_of_systems",v)}/><Area label="Physical examination" value={form.examination_notes||""} onChange={v=>setValue("examination_notes",v)}/><Area label="Assessment" value={form.assessment||""} onChange={v=>setValue("assessment",v)}/><Area label="Diagnosis" value={form.diagnosis||""} onChange={v=>setValue("diagnosis",v)}/><Area label="Treatment plan" value={form.treatment_plan||""} onChange={v=>setValue("treatment_plan",v)}/><Field label="Follow-up date" value={form.follow_up_date||""} onChange={v=>setValue("follow_up_date",v)} type="date"/></div>}
+        {modal==="vitals"&&<div className="form-grid"><Field label="Height (cm)" value={form.height_cm||""} onChange={v=>setValue("height_cm",v)} type="number"/><Field label="Weight (kg)" value={form.weight_kg||""} onChange={v=>setValue("weight_kg",v)} type="number"/><Field label="Temperature (°C)" value={form.temperature_c||""} onChange={v=>setValue("temperature_c",v)} type="number"/><Field label="Systolic BP" value={form.systolic_bp||""} onChange={v=>setValue("systolic_bp",v)} type="number"/><Field label="Diastolic BP" value={form.diastolic_bp||""} onChange={v=>setValue("diastolic_bp",v)} type="number"/><Field label="Pulse (bpm)" value={form.pulse_bpm||""} onChange={v=>setValue("pulse_bpm",v)} type="number"/><Field label="Respiratory rate" value={form.respiratory_rate||""} onChange={v=>setValue("respiratory_rate",v)} type="number"/><Field label="Oxygen saturation (%)" value={form.oxygen_saturation||""} onChange={v=>setValue("oxygen_saturation",v)} type="number"/><Field label="Blood glucose" value={form.blood_glucose||""} onChange={v=>setValue("blood_glucose",v)} type="number"/><Area label="Measurement notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="prescription"&&<div className="form-grid"><Field label="Medication name" value={form.medication_name||""} onChange={v=>setValue("medication_name",v)} required/><Field label="Dosage" value={form.dosage||""} onChange={v=>setValue("dosage",v)}/><Field label="Route" value={form.route||""} onChange={v=>setValue("route",v)} options={["","Oral","Topical","Intravenous","Intramuscular","Subcutaneous","Inhalation","Other"]}/><Field label="Frequency" value={form.frequency||""} onChange={v=>setValue("frequency",v)}/><Field label="Duration" value={form.duration||""} onChange={v=>setValue("duration",v)}/><Field label="Quantity" value={form.quantity||""} onChange={v=>setValue("quantity",v)}/><Field label="Refills" value={form.refills||"0"} onChange={v=>setValue("refills",v)} type="number"/><Area label="Instructions" value={form.instructions||""} onChange={v=>setValue("instructions",v)}/></div>}
+        {modal==="allergy"&&<div className="form-grid"><Field label="Allergen" value={form.allergen||""} onChange={v=>setValue("allergen",v)} required/><Field label="Reaction" value={form.reaction||""} onChange={v=>setValue("reaction",v)}/><Field label="Severity" value={form.severity||"unknown"} onChange={v=>setValue("severity",v)} options={["unknown","mild","moderate","severe"]}/><Area label="Notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="condition"&&<div className="form-grid"><Field label="Condition" value={form.condition_name||""} onChange={v=>setValue("condition_name",v)} required/><Field label="Clinical code" value={form.code||""} onChange={v=>setValue("code",v)}/><Field label="Category" value={form.category||""} onChange={v=>setValue("category",v)}/><Field label="Onset date" value={form.onset_date||""} onChange={v=>setValue("onset_date",v)} type="date"/><Field label="Status" value={form.status||"active"} onChange={v=>setValue("status",v)} options={["active","resolved","inactive"]}/><Area label="Notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="family-history"&&<div className="form-grid"><Field label="Relationship" value={form.relationship||"Father"} onChange={v=>setValue("relationship",v)} options={["Father","Mother","Sibling","Grandparent","Child","Aunt / Uncle","Other"]}/><Field label="Family member name" value={form.family_member_name||""} onChange={v=>setValue("family_member_name",v)}/><Field label="Condition / disease" value={form.condition_name||""} onChange={v=>setValue("condition_name",v)} required/><Field label="Age at diagnosis" value={form.age_at_diagnosis||""} onChange={v=>setValue("age_at_diagnosis",v)} type="number"/><Area label="Notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="diagnosis"&&<div className="form-grid"><Field label="Diagnosis" value={form.diagnosis_name||""} onChange={v=>setValue("diagnosis_name",v)} required/><Field label="Diagnosis code" value={form.code||""} onChange={v=>setValue("code",v)}/><Field label="Primary diagnosis" value={form.is_primary||"false"} onChange={v=>setValue("is_primary",v)} options={["false","true"]}/><Area label="Clinical notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="staff"&&<div className="form-grid"><Field label="Full name" value={form.full_name||""} onChange={v=>setValue("full_name",v)} required/><Field label="Email address" value={form.email||""} onChange={v=>setValue("email",v)} type="email" required/><Field label="Role" value={form.role||"records_staff"} onChange={v=>setValue("role",v)} options={["records_staff","laboratory_staff","receptionist","nurse"]}/><p className="form-note full">The staff member will receive an invitation through the configured Supabase Auth email service.</p></div>}
+        {modal==="questionnaire"&&<div className="form-grid"><Field label="Questionnaire title" value={form.title||""} onChange={v=>setValue("title",v)} required/><Field label="Description" value={form.description||""} onChange={v=>setValue("description",v)}/><Area label="Questions (one per line)" value={form.questions||""} onChange={v=>setValue("questions",v)} placeholder={"Describe your symptoms\nWhen did they begin?\nHow severe are they?"}/></div>}
+        {modal==="template"&&<div className="form-grid"><Field label="Template name" value={form.name||""} onChange={v=>setValue("name",v)} required/><Field label="Category" value={form.category||"consultation"} onChange={v=>setValue("category",v)} options={["consultation","follow_up","review","discharge"]}/><Area label="Presenting complaint prompt" value={form.chief_complaint||""} onChange={v=>setValue("chief_complaint",v)}/><Area label="History prompt" value={form.history||""} onChange={v=>setValue("history",v)}/><Area label="Examination prompt" value={form.examination||""} onChange={v=>setValue("examination",v)}/><Area label="Assessment prompt" value={form.assessment||""} onChange={v=>setValue("assessment",v)}/><Area label="Treatment plan prompt" value={form.plan||""} onChange={v=>setValue("plan",v)}/></div>}
+        {(modal==="laboratory"||modal==="document")&&<div className="form-grid">{modal==="laboratory"?<><Field label="Test name" value={form.test_name||""} onChange={v=>setValue("test_name",v)} required/><Field label="Category" value={form.category||""} onChange={v=>setValue("category",v)}/><Field label="Laboratory name" value={form.laboratory_name||""} onChange={v=>setValue("laboratory_name",v)}/><Field label="Result date" value={form.result_date||new Date().toISOString().slice(0,10)} onChange={v=>setValue("result_date",v)} type="date"/></>:<><Field label="Document category" value={form.document_type||"General"} onChange={v=>setValue("document_type",v)} options={["General","Referral","Discharge summary","Imaging","Consent","Medical report","Other"]}/><Field label="Description" value={form.description||""} onChange={v=>setValue("description",v)}/></>}<label className="form-field full"><span>Select PDF, PNG or JPEG (max 15 MB)</span><input className="form-control" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={e=>setFile(e.target.files?.[0]??null)} required/></label><p className="form-note full">The file is uploaded to private storage and is accessible only after staff authorization.</p></div>}
+      </div>
+      <div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={busy}>{busy?"Saving…":modal==="laboratory"||modal==="document"?"Upload securely":"Save"}</button></div>
+    </form></div>}
+    {toast&&<div className="toast">{toast}</div>}
+  </div>;
+}
