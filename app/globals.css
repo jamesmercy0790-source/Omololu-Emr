@@ -243,3 +243,15 @@
 .patient-open-tab-close:hover{background:#e4eff9;color:#245f92}
 .patient-open-count{flex:none;margin-left:auto;padding:0 5px;color:#8295a6;font-size:9px;white-space:nowrap}
 @media(max-width:700px){.patient-open-tabs{margin-left:-2px;margin-right:-2px}.patient-open-tab>button:first-child{min-width:96px}.patient-open-tab strong{max-width:115px}}
+.rich-text-field{gap:7px}
+.rich-text-toolbar{display:flex;align-items:center;gap:5px;padding:6px;background:#f7fbff;border:1px solid #e1eaf3;border-bottom:0;border-radius:8px 8px 0 0}
+.rich-text-toolbar button{min-width:30px;height:27px;padding:0 9px;border:1px solid #d9e6f1;border-radius:6px;background:#fff;color:#355d7e;font-size:10px;cursor:pointer}
+.rich-text-toolbar button:hover{background:#edf6ff;border-color:#a9c9e5}
+.rich-text-input{border-top-left-radius:0;border-top-right-radius:0;min-height:132px;line-height:1.65}
+.rich-text-hint{font-size:9px;color:#8295a6}
+.rich-note{display:inline-block;max-width:100%;vertical-align:top}
+.rich-note p{margin:2px 0;white-space:pre-wrap}
+.rich-note h4{margin:5px 0 3px;color:#355d7e;font-size:11px}
+.rich-note-bullet{display:flex;gap:6px;margin:2px 0;padding-left:3px}
+.rich-note-bullet>span{color:#2d78bd}
+.rich-note-spacer{height:4px}
