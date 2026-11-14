@@ -23,7 +23,7 @@ type Appointment = { id:string; patient_id:string; scheduled_at:string; duration
 type Encounter = { id:string; patient_id:string; encounter_date:string; chief_complaint:string|null; history_of_present_illness:string|null; review_of_systems:Record<string,unknown>; examination_notes:string|null; assessment:string|null; diagnosis:string|null; treatment_plan:string|null; follow_up_date:string|null; status:string; signed_at:string|null; encounter_diagnoses?:Array<{id:string;diagnosis_name:string;code:string|null;is_primary:boolean}> };
 type Vital = { id:string; patient_id:string; measured_at:string; height_cm:number|null; weight_kg:number|null; bmi:number|null; temperature_c:number|null; systolic_bp:number|null; diastolic_bp:number|null; pulse_bpm:number|null; respiratory_rate:number|null; oxygen_saturation:number|null; blood_glucose:number|null; notes:string|null };
 type RecordItem = Record<string, any>;
-type ModalKind = "patient"|"appointment"|"encounter"|"vitals"|"prescription"|"allergy"|"condition"|"family-history"|"diagnosis"|"staff"|"questionnaire"|"template"|null;
+type ModalKind = "patient"|"appointment"|"encounter"|"vitals"|"prescription"|"allergy"|"condition"|"family-history"|"diagnosis"|"staff"|"questionnaire"|"template"|"laboratory"|"document"|null;
 type TabName = "Summary"|"Consultations"|"Diagnoses"|"Medication"|"Laboratory"|"Documents"|"Family"|"Questionnaires";
 
 const nav = [
@@ -169,7 +169,7 @@ export default function HealthDesk() {
       }else if(modal==="appointment"){
         await api("/api/appointments","POST",{...form,scheduled_at:new Date(form.scheduled_at).toISOString(),duration_minutes:Number(form.duration_minutes)});await refreshAppointments();await refreshOverview();setModal(null);notify("Appointment scheduled.");
       }else if(modal==="encounter"){
-        await api("/api/encounters","POST",{...form,patient_id:selectedPatient?.id});await refreshPatient();setModal(null);notify("Consultation draft saved.");
+        await api("/api/encounters","POST",{...form,review_of_systems:{notes:form.review_of_systems||""},patient_id:selectedPatient?.id});await refreshPatient();setModal(null);notify("Consultation draft saved.");
       }else if(modal==="vitals"){
         await api("/api/vitals","POST",{...form,patient_id:selectedPatient?.id});await refreshPatient();setModal(null);notify("Patient measurements saved.");
       }else if(modal==="prescription"){
@@ -183,7 +183,7 @@ export default function HealthDesk() {
       }else if(modal==="diagnosis"){
         let encounter=encounters[0];
         if(!encounter){const created=await api("/api/encounters","POST",{patient_id:selectedPatient?.id,diagnosis:form.diagnosis_name});encounter=created.encounter;setEncounters(v=>[encounter!,...v]);}
-        await api("/api/diagnoses","POST",{...form,patient_id:selectedPatient?.id,encounter_id:encounter.id});await refreshPatient();setModal(null);notify("Diagnosis added.");
+        await api("/api/diagnoses","POST",{...form,is_primary:form.is_primary==="true",patient_id:selectedPatient?.id,encounter_id:encounter.id});await refreshPatient();setModal(null);notify("Diagnosis added.");
       }else if(modal==="staff"){
         await api("/api/staff","POST",form);await refreshStaff();setModal(null);notify("Staff invitation sent.");
       }else if(modal==="questionnaire"){
@@ -192,6 +192,8 @@ export default function HealthDesk() {
         await api("/api/questionnaires","POST",{title:form.title,description:form.description,schema:questions});const r=await api("/api/questionnaires");setQuestionnaires(r.questionnaires??[]);setModal(null);notify("Questionnaire created.");
       }else if(modal==="template"){
         await api("/api/note-templates","POST",{name:form.name,category:form.category||"consultation",content:{chief_complaint:form.chief_complaint||"",history:form.history||"",examination:form.examination||"",assessment:form.assessment||"",plan:form.plan||""}});setModal(null);notify("Clinical note template saved.");
+      }else if(modal==="laboratory"||modal==="document"){
+        await uploadPatientFile(modal==="laboratory"?"laboratory":"document");await refreshPatient();setModal(null);notify("File uploaded and saved securely.");
       }
     }catch(error){notify(error instanceof Error?error.message:"The action failed.");}
     finally{setBusy(false);}
@@ -218,7 +220,6 @@ export default function HealthDesk() {
 
   const isDoctor=staff?.role==="doctor";
   const pageDescription:Record<string,string>={Overview:"Hospital activity and upcoming care.",Patients:"Register, search and manage patient profiles.",Appointments:"Daily and weekly patient scheduling.",Laboratory:"Patient laboratory uploads and results.", "Medical Records":"Clinical history, documents and patient summaries.",Prescriptions:"Medication records and prescription history.","Staff & Access":"Invite staff and manage role-based access.",Settings:"System health, audit history and clinical templates."};
-  const dateRange=appointments.filter(a=>new Date(a.scheduled_at).toDateString()===new Date(appointmentDate+"T00:00:00").toDateString());
 
   return <div className="app-shell">
     <aside className={"sidebar "+(mobileOpen?"open":"")}>
@@ -308,7 +309,7 @@ export default function HealthDesk() {
           <Field label="Emergency contact phone" value={form.emergency_contact_phone||""} onChange={v=>setValue("emergency_contact_phone",v)}/>
           <Area label="Registration notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/>
         </div>}
-        {modal==="appointment"&&<div className="form-grid"><Field label="Patient" value={form.patient_id||selectedPatient?.id||""} onChange={v=>setValue("patient_id",v)} options={["",...patients.map(p=>p.id+" — "+p.full_name)]} /><Field label="Appointment date and time" value={form.scheduled_at||localDateTime()} onChange={v=>setValue("scheduled_at",v)} type="datetime-local" required/><Field label="Duration (minutes)" value={form.duration_minutes||"30"} onChange={v=>setValue("duration_minutes",v)} type="number"/><Field label="Reason for visit" value={form.reason||""} onChange={v=>setValue("reason",v)}/><Area label="Appointment notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="appointment"&&<div className="form-grid"><label className="form-field"><span>Patient *</span><select className="form-control" required value={form.patient_id||selectedPatient?.id||""} onChange={e=>setValue("patient_id",e.target.value)}><option value="">Select patient</option>{patients.map(p=><option key={p.id} value={p.id}>{p.full_name} · {p.card_number}</option>)}</select></label><Field label="Appointment date and time" value={form.scheduled_at||localDateTime()} onChange={v=>setValue("scheduled_at",v)} type="datetime-local" required/><Field label="Duration (minutes)" value={form.duration_minutes||"30"} onChange={v=>setValue("duration_minutes",v)} type="number"/><Field label="Reason for visit" value={form.reason||""} onChange={v=>setValue("reason",v)}/><Area label="Appointment notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
         {modal==="encounter"&&<div className="form-grid"><Area label="Presenting complaint" value={form.chief_complaint||""} onChange={v=>setValue("chief_complaint",v)}/><Area label="History of present illness" value={form.history_of_present_illness||""} onChange={v=>setValue("history_of_present_illness",v)}/><Area label="Review of systems" value={form.review_of_systems||""} onChange={v=>setValue("review_of_systems",v)}/><Area label="Physical examination" value={form.examination_notes||""} onChange={v=>setValue("examination_notes",v)}/><Area label="Assessment" value={form.assessment||""} onChange={v=>setValue("assessment",v)}/><Area label="Diagnosis" value={form.diagnosis||""} onChange={v=>setValue("diagnosis",v)}/><Area label="Treatment plan" value={form.treatment_plan||""} onChange={v=>setValue("treatment_plan",v)}/><Field label="Follow-up date" value={form.follow_up_date||""} onChange={v=>setValue("follow_up_date",v)} type="date"/></div>}
         {modal==="vitals"&&<div className="form-grid"><Field label="Height (cm)" value={form.height_cm||""} onChange={v=>setValue("height_cm",v)} type="number"/><Field label="Weight (kg)" value={form.weight_kg||""} onChange={v=>setValue("weight_kg",v)} type="number"/><Field label="Temperature (°C)" value={form.temperature_c||""} onChange={v=>setValue("temperature_c",v)} type="number"/><Field label="Systolic BP" value={form.systolic_bp||""} onChange={v=>setValue("systolic_bp",v)} type="number"/><Field label="Diastolic BP" value={form.diastolic_bp||""} onChange={v=>setValue("diastolic_bp",v)} type="number"/><Field label="Pulse (bpm)" value={form.pulse_bpm||""} onChange={v=>setValue("pulse_bpm",v)} type="number"/><Field label="Respiratory rate" value={form.respiratory_rate||""} onChange={v=>setValue("respiratory_rate",v)} type="number"/><Field label="Oxygen saturation (%)" value={form.oxygen_saturation||""} onChange={v=>setValue("oxygen_saturation",v)} type="number"/><Field label="Blood glucose" value={form.blood_glucose||""} onChange={v=>setValue("blood_glucose",v)} type="number"/><Area label="Measurement notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
         {modal==="prescription"&&<div className="form-grid"><Field label="Medication name" value={form.medication_name||""} onChange={v=>setValue("medication_name",v)} required/><Field label="Dosage" value={form.dosage||""} onChange={v=>setValue("dosage",v)}/><Field label="Route" value={form.route||""} onChange={v=>setValue("route",v)} options={["","Oral","Topical","Intravenous","Intramuscular","Subcutaneous","Inhalation","Other"]}/><Field label="Frequency" value={form.frequency||""} onChange={v=>setValue("frequency",v)}/><Field label="Duration" value={form.duration||""} onChange={v=>setValue("duration",v)}/><Field label="Quantity" value={form.quantity||""} onChange={v=>setValue("quantity",v)}/><Field label="Refills" value={form.refills||"0"} onChange={v=>setValue("refills",v)} type="number"/><Area label="Instructions" value={form.instructions||""} onChange={v=>setValue("instructions",v)}/></div>}
