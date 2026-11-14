@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
   const {data:patient}=await staff.supabase.from("patients").select("id").eq("id",patientId).maybeSingle();
   if(!patient) return jsonError("Patient not found.",404);
   const {getR2BucketName,getR2Client}=await import("@/lib/server/r2");
-  const {PutObjectCommand,HeadObjectCommand,GetObjectCommand,DeleteObjectCommand}=await import("@aws-sdk/client-s3");
+  const {PutObjectCommand}=await import("@aws-sdk/client-s3");
   const {getSignedUrl}=await import("@aws-sdk/s3-request-presigner");
   const client=getR2Client(), bucket=getR2BucketName();
   const key=`patients/${patientId}/documents/${crypto.randomUUID()}.${extension(contentType)}`;
