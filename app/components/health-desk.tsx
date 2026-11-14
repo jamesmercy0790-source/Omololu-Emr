@@ -10,7 +10,7 @@ import {
   ShieldCheck, Stethoscope, Upload, UserCog, UserPlus, Users, X
 } from "lucide-react";
 
-type Staff = { id:string; full_name:string; email:string; role:string; is_active:boolean };
+type Staff = { id:string; full_name:string; email:string; role:string; is_active:boolean; is_primary_doctor?:boolean };
 type Patient = {
   id:string; card_number:string; category:"individual"|"family"; family_group_id:string|null;
   family_suffix:string|null; family_relationship:string|null; full_name:string; date_of_birth:string|null;
