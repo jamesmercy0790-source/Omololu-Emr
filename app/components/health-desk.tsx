@@ -107,7 +107,7 @@ function RichTextArea({label,value,onChange}:{label:string;value:string;onChange
     const element=textarea.current;if(!element)return;
     const start=element.selectionStart,end=element.selectionEnd;
     const selected=value.slice(start,end)||"Write a note";
-    const formatted=selected.split("\\n").map(line=>prefix+line).join("\\n");
+    const formatted=selected.split("\n").map(line=>prefix+line).join("\n");
     onChange(value.slice(0,start)+formatted+value.slice(end));
     window.requestAnimationFrame(()=>{element.focus();element.setSelectionRange(start,start+formatted.length);});
   }
@@ -124,7 +124,7 @@ function RichTextArea({label,value,onChange}:{label:string;value:string;onChange
   </label>;
 }
 function InlineNote({text}:{text:string}) {
-  const parts=text.split(/(\\*\\*[^*]+\\*\\*|\\*[^*]+\\*)/g);
+  const parts=text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
   return <>{parts.map((part,index)=>{
     if(part.startsWith("**")&&part.endsWith("**"))return <strong key={index}>{part.slice(2,-2)}</strong>;
     if(part.startsWith("*")&&part.endsWith("*"))return <em key={index}>{part.slice(1,-1)}</em>;
@@ -133,10 +133,10 @@ function InlineNote({text}:{text:string}) {
 }
 function RichNote({value}:{value:string|null}) {
   if(!value)return <span>—</span>;
-  return <div className="rich-note">{value.split(/\\r?\\n/).map((line,index)=>{
+  return <div className="rich-note">{value.split(/\r?\n/).map((line,index)=>{
     if(!line.trim())return <div key={index} className="rich-note-spacer"/>;
     if(line.startsWith("## "))return <h4 key={index}><InlineNote text={line.slice(3)}/></h4>;
-    if(/^[-*]\\s+/.test(line))return <div key={index} className="rich-note-bullet"><span>•</span><InlineNote text={line.replace(/^[-*]\\s+/,"")}/></div>;
+    if(/^[-*]\s+/.test(line))return <div key={index} className="rich-note-bullet"><span>•</span><InlineNote text={line.replace(/^[-*]\s+/,"")}/></div>;
     return <p key={index}><InlineNote text={line}/></p>;
   })}</div>;
 }
