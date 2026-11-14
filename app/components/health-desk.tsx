@@ -23,7 +23,7 @@ type Appointment = { id:string; patient_id:string; scheduled_at:string; duration
 type Encounter = { id:string; patient_id:string; encounter_date:string; chief_complaint:string|null; history_of_present_illness:string|null; review_of_systems:Record<string,unknown>; examination_notes:string|null; assessment:string|null; diagnosis:string|null; treatment_plan:string|null; follow_up_date:string|null; status:string; signed_at:string|null; encounter_diagnoses?:Array<{id:string;diagnosis_name:string;code:string|null;is_primary:boolean}> };
 type Vital = { id:string; patient_id:string; measured_at:string; height_cm:number|null; weight_kg:number|null; bmi:number|null; temperature_c:number|null; systolic_bp:number|null; diastolic_bp:number|null; pulse_bpm:number|null; respiratory_rate:number|null; oxygen_saturation:number|null; blood_glucose:number|null; notes:string|null };
 type RecordItem = Record<string, any>;
-type ModalKind = "patient"|"appointment"|"encounter"|"vitals"|"prescription"|"allergy"|"condition"|"family-history"|"diagnosis"|"staff"|"questionnaire"|"template"|"laboratory"|"document"|null;
+type ModalKind = "patient"|"appointment"|"encounter"|"vitals"|"prescription"|"allergy"|"condition"|"family-history"|"diagnosis"|"staff"|"questionnaire"|"template"|"laboratory"|"document"|"email"|null;
 type TabName = "Summary"|"Consultations"|"Diagnoses"|"Medication"|"Laboratory"|"Documents"|"Family"|"Questionnaires";
 
 const nav = [
@@ -140,7 +140,7 @@ export default function HealthDesk() {
   },[patients,selectedPatient]);
 
   function openModal(kind:ModalKind){
-    const base:Record<string,string>={patient_id:selectedPatient?.id??"",category:"individual",gender:"Female",date_of_birth:"",family_suffix:"a",family_relationship:"father",scheduled_at:localDateTime(),duration_minutes:"30",severity:"unknown",status:"active",refills:"0",role:"records_staff",result_date:new Date().toISOString().slice(0,10),document_type:"General",relationship:"Father"};
+    const base:Record<string,string>={patient_id:selectedPatient?.id??"",recipient_email:selectedPatient?.email??"",category:"individual",gender:"Female",date_of_birth:"",family_suffix:"a",family_relationship:"father",scheduled_at:localDateTime(),duration_minutes:"30",severity:"unknown",status:"active",refills:"0",role:"records_staff",result_date:new Date().toISOString().slice(0,10),document_type:"General",relationship:"Father"};
     setForm(base);setFile(null);setModal(kind);
   }
   function openPatient(patient:Patient){setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);}
@@ -184,6 +184,8 @@ export default function HealthDesk() {
         let encounter=encounters[0];
         if(!encounter){const created=await api("/api/encounters","POST",{patient_id:selectedPatient?.id,diagnosis:form.diagnosis_name});encounter=created.encounter;setEncounters(v=>[encounter!,...v]);}
         await api("/api/diagnoses","POST",{...form,is_primary:form.is_primary==="true",patient_id:selectedPatient?.id,encounter_id:encounter.id});await refreshPatient();setModal(null);notify("Diagnosis added.");
+      }else if(modal==="email"){
+        await api("/api/records/email","POST",{patient_id:selectedPatient?.id,recipient_email:form.recipient_email});setModal(null);notify("Medical record email sent.");
       }else if(modal==="staff"){
         await api("/api/staff","POST",form);await refreshStaff();setModal(null);notify("Staff invitation sent.");
       }else if(modal==="questionnaire"){
@@ -197,6 +199,17 @@ export default function HealthDesk() {
       }
     }catch(error){notify(error instanceof Error?error.message:"The action failed.");}
     finally{setBusy(false);}
+  }
+
+
+  async function downloadPatientPdf(){
+    if(!selectedPatient)return;
+    try{
+      const response=await fetch("/api/records/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({patient_id:selectedPatient.id}),cache:"no-store"});
+      if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"PDF export failed.");}
+      const blob=await response.blob();const url=URL.createObjectURL(blob);const link=document.createElement("a");
+      link.href=url;link.download=selectedPatient.full_name.replace(/[^a-z0-9-_]+/gi,"_")+"_medical_record.pdf";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);notify("Medical record PDF generated.");
+    }catch(error){notify(error instanceof Error?error.message:"Unable to export the medical record.");}
   }
 
   async function signEncounter(encounter:Encounter){
@@ -251,7 +264,7 @@ export default function HealthDesk() {
 
         {active==="Patients"&&<>
           {selectedPatient?<section className="panel patient-record">
-            <div className="patient-record-toolbar"><button className="text-link" onClick={()=>setSelectedPatient(null)}>← Patient directory</button><div className="toolbar"><button className="btn btn-secondary" onClick={()=>window.print()}><Printer size={14}/> Print record</button><button className="btn btn-secondary" onClick={()=>openModal("appointment")}><CalendarDays size={14}/> Appointment</button></div></div>
+            <div className="patient-record-toolbar"><button className="text-link" onClick={()=>setSelectedPatient(null)}>← Patient directory</button><div className="toolbar"><button className="btn btn-secondary" onClick={()=>window.print()}><Printer size={14}/> Print record</button><button className="btn btn-secondary" onClick={downloadPatientPdf}><ArrowDownToLine size={14}/> Download PDF</button><button className="btn btn-secondary" onClick={()=>openModal("email")}><Mail size={14}/> Email record</button><button className="btn btn-secondary" onClick={()=>openModal("appointment")}><CalendarDays size={14}/> Appointment</button></div></div>
             <div className="patient-identity"><div className="avatar patient-avatar-large">{initials(selectedPatient.full_name)}</div><div className="patient-identity-copy"><div className="eyebrow">PATIENT RECORD · {selectedPatient.card_number}</div><h2>{selectedPatient.full_name}</h2><div className="patient-meta">{ageOf(selectedPatient.date_of_birth)} years <span>·</span>{selectedPatient.gender||"Gender not recorded"}<span>·</span>{selectedPatient.category} patient<span>·</span>{selectedPatient.phone||"No phone"}</div></div><div className="patient-identity-status"><Status value={selectedPatient.status}/></div></div>
             <div className="record-tabs" role="tablist" aria-label="Patient record sections">{(["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"] as TabName[]).map(t=><button key={t} role="tab" aria-selected={tab===t} className={"record-tab "+(tab===t?"active":"")} onClick={()=>setTab(t)}>{t}</button>)}</div>
             {tab==="Summary"&&<div className="record-content">
@@ -289,7 +302,7 @@ export default function HealthDesk() {
     </main>
 
     {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null);}}><form className="modal" onSubmit={submitModal}>
-      <div className="modal-head"><h2>{modal==="patient"?"Register patient":modal==="appointment"?"Schedule appointment":modal==="encounter"?"New consultation":modal==="vitals"?"Record vital signs":modal==="prescription"?"New prescription":modal==="allergy"?"Record allergy":modal==="condition"?"Add clinical condition":modal==="family-history"?"Add family history":modal==="diagnosis"?"Add diagnosis":modal==="staff"?"Invite staff member":modal==="questionnaire"?"Create questionnaire":modal==="template"?"Create note template":modal==="laboratory"?"Upload laboratory result":"Add patient document"}</h2><button type="button" className="icon-btn" aria-label="Close" onClick={()=>setModal(null)}><X size={16}/></button></div>
+      <div className="modal-head"><h2>{modal==="patient"?"Register patient":modal==="appointment"?"Schedule appointment":modal==="encounter"?"New consultation":modal==="vitals"?"Record vital signs":modal==="prescription"?"New prescription":modal==="allergy"?"Record allergy":modal==="condition"?"Add clinical condition":modal==="family-history"?"Add family history":modal==="diagnosis"?"Add diagnosis":modal==="staff"?"Invite staff member":modal==="questionnaire"?"Create questionnaire":modal==="template"?"Create note template":modal==="laboratory"?"Upload laboratory result":modal==="document"?"Add patient document":"Email medical record"}</h2><button type="button" className="icon-btn" aria-label="Close" onClick={()=>setModal(null)}><X size={16}/></button></div>
       <div className="modal-body">
         {modal==="patient"&&<div className="form-grid">
           <Field label="Registration type" value={form.category||"individual"} onChange={v=>setValue("category",v)} options={["individual","family"]}/>
@@ -317,6 +330,7 @@ export default function HealthDesk() {
         {modal==="condition"&&<div className="form-grid"><Field label="Condition" value={form.condition_name||""} onChange={v=>setValue("condition_name",v)} required/><Field label="Clinical code" value={form.code||""} onChange={v=>setValue("code",v)}/><Field label="Category" value={form.category||""} onChange={v=>setValue("category",v)}/><Field label="Onset date" value={form.onset_date||""} onChange={v=>setValue("onset_date",v)} type="date"/><Field label="Status" value={form.status||"active"} onChange={v=>setValue("status",v)} options={["active","resolved","inactive"]}/><Area label="Notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
         {modal==="family-history"&&<div className="form-grid"><Field label="Relationship" value={form.relationship||"Father"} onChange={v=>setValue("relationship",v)} options={["Father","Mother","Sibling","Grandparent","Child","Aunt / Uncle","Other"]}/><Field label="Family member name" value={form.family_member_name||""} onChange={v=>setValue("family_member_name",v)}/><Field label="Condition / disease" value={form.condition_name||""} onChange={v=>setValue("condition_name",v)} required/><Field label="Age at diagnosis" value={form.age_at_diagnosis||""} onChange={v=>setValue("age_at_diagnosis",v)} type="number"/><Area label="Notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
         {modal==="diagnosis"&&<div className="form-grid"><Field label="Diagnosis" value={form.diagnosis_name||""} onChange={v=>setValue("diagnosis_name",v)} required/><Field label="Diagnosis code" value={form.code||""} onChange={v=>setValue("code",v)}/><Field label="Primary diagnosis" value={form.is_primary||"false"} onChange={v=>setValue("is_primary",v)} options={["false","true"]}/><Area label="Clinical notes" value={form.notes||""} onChange={v=>setValue("notes",v)}/></div>}
+        {modal==="email"&&<div className="form-grid"><Field label="Patient email address" value={form.recipient_email||""} onChange={v=>setValue("recipient_email",v)} type="email" required/><p className="form-note full">For privacy, the recipient must match the email address stored in this patient profile. The PDF will be attached securely.</p></div>}
         {modal==="staff"&&<div className="form-grid"><Field label="Full name" value={form.full_name||""} onChange={v=>setValue("full_name",v)} required/><Field label="Email address" value={form.email||""} onChange={v=>setValue("email",v)} type="email" required/><Field label="Role" value={form.role||"records_staff"} onChange={v=>setValue("role",v)} options={["records_staff","laboratory_staff","receptionist","nurse"]}/><p className="form-note full">The staff member will receive an invitation through the configured Supabase Auth email service.</p></div>}
         {modal==="questionnaire"&&<div className="form-grid"><Field label="Questionnaire title" value={form.title||""} onChange={v=>setValue("title",v)} required/><Field label="Description" value={form.description||""} onChange={v=>setValue("description",v)}/><Area label="Questions (one per line)" value={form.questions||""} onChange={v=>setValue("questions",v)} placeholder={"Describe your symptoms\nWhen did they begin?\nHow severe are they?"}/></div>}
         {modal==="template"&&<div className="form-grid"><Field label="Template name" value={form.name||""} onChange={v=>setValue("name",v)} required/><Field label="Category" value={form.category||"consultation"} onChange={v=>setValue("category",v)} options={["consultation","follow_up","review","discharge"]}/><Area label="Presenting complaint prompt" value={form.chief_complaint||""} onChange={v=>setValue("chief_complaint",v)}/><Area label="History prompt" value={form.history||""} onChange={v=>setValue("history",v)}/><Area label="Examination prompt" value={form.examination||""} onChange={v=>setValue("examination",v)}/><Area label="Assessment prompt" value={form.assessment||""} onChange={v=>setValue("assessment",v)}/><Area label="Treatment plan prompt" value={form.plan||""} onChange={v=>setValue("plan",v)}/></div>}
