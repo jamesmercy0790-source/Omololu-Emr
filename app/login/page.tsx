@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import { LockKeyhole, ShieldCheck } from "lucide-react";
 
@@ -14,7 +14,12 @@ function getClient() {
 
 export default function LoginPage() {
   const router = useRouter();
-  const search = useSearchParams();
+  const [setupMissing, setSetupMissing] = useState(false);
+  const [unauthorized, setUnauthorized] = useState(false);
+  useEffect(() => {
+    setSetupMissing(new URLSearchParams(window.location.search).get("setup") === "missing");
+    setUnauthorized(new URLSearchParams(window.location.search).get("unauthorized") === "1");
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -58,7 +63,7 @@ export default function LoginPage() {
         <div className="login-icon"><LockKeyhole size={20}/></div>
         <h1>Staff sign in</h1>
         <p className="login-copy">Use your authorized hospital account to access patient records.</p>
-        {search.get("setup") === "missing" && <div className="login-error">The application connection is not configured. Please contact the system administrator.</div>}
+        {setupMissing && <div className="login-error">The application connection is not configured. Please contact the system administrator.</div>}{unauthorized && <div className="login-error">This account is not authorized for Omololu Health Desk.</div>}
         {error && <div className="login-error" role="alert">{error}</div>}
         <form onSubmit={submit} className="login-form">
           <label>Email address<input type="email" autoComplete="username" required value={email} onChange={event=>setEmail(event.target.value)} placeholder="name@hospital.com"/></label>
