@@ -233,3 +233,13 @@
 .appointment-block small{font-size:9px;color:#7890a2}
 .appointment-block-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:760px){.day-calendar{padding:6px 12px 14px}.time-slot{grid-template-columns:48px minmax(0,1fr)}.appointment-block{align-items:flex-start;flex-direction:column}.appointment-block-actions{width:100%}}
+.patient-open-tabs{display:flex;align-items:center;gap:8px;max-width:100%;overflow-x:auto;padding:10px 12px;margin:0 0 14px;background:#fff;border:1px solid #e3ebf3;border-radius:12px}
+.patient-open-tab{display:flex;align-items:center;gap:3px;flex:none;border:1px solid #dce8f3;border-radius:9px;background:#fff;color:#456177}
+.patient-open-tab.active{border-color:#8bb9e2;background:#eff7ff;color:#245f92}
+.patient-open-tab>button:first-child{display:grid;gap:2px;min-width:112px;padding:7px 9px;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer}
+.patient-open-tab strong{font-size:10px;font-weight:700;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+.patient-open-tab small{font-size:8px;color:#7e94a8}
+.patient-open-tab-close{display:grid;place-items:center;width:25px;height:30px;margin-right:3px;border:0;border-radius:6px;background:transparent;color:#8196a8;cursor:pointer}
+.patient-open-tab-close:hover{background:#e4eff9;color:#245f92}
+.patient-open-count{flex:none;margin-left:auto;padding:0 5px;color:#8295a6;font-size:9px;white-space:nowrap}
+@media(max-width:700px){.patient-open-tabs{margin-left:-2px;margin-right:-2px}.patient-open-tab>button:first-child{min-width:96px}.patient-open-tab strong{max-width:115px}}

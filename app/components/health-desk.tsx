@@ -76,6 +76,23 @@ function Area({label,value,onChange,placeholder=""}:{label:string;value:string;o
   return <label className="form-field full"><span>{label}</span><textarea className="form-control record-textarea" value={value} placeholder={placeholder} onChange={e=>onChange(e.target.value)}/></label>;
 }
 
+function MeasurementTrend({records,title,valueKey,unit}:{records:Vital[];title:string;valueKey:"height_cm"|"bmi";unit:string}) {
+  const points=records.filter(record=>record[valueKey]!==null).slice(0,12).reverse();
+  if(points.length<2)return null;
+  const values=points.map(record=>Number(record[valueKey]));
+  const min=Math.min(...values),max=Math.max(...values);
+  const coordinates=values.map((value,index)=>({x:12+index*(276/(points.length-1)),y:88-(max===min?0.5:(value-min)/(max-min))*68}));
+  return <div className="growth-chart">
+    <div className="growth-chart-head"><strong>{title}</strong><span>{min.toFixed(1)}-{max.toFixed(1)} {unit}</span></div>
+    <svg viewBox="0 0 300 100" role="img" aria-label={title}>
+      <line x1="10" y1="88" x2="290" y2="88" stroke="#dbe6f0" strokeWidth="1"/>
+      <line x1="10" y1="18" x2="10" y2="88" stroke="#dbe6f0" strokeWidth="1"/>
+      <polyline points={coordinates.map(point=>point.x+","+point.y).join(" ")} fill="none" stroke="#2d78bd" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+      {coordinates.map((point,index)=><circle key={points[index].id} cx={point.x} cy={point.y} r="3.5" fill="#2d78bd"/>)}
+    </svg>
+    <div className="growth-chart-dates"><span>{dateLabel(points[0].measured_at)}</span><span>{dateLabel(points[points.length-1].measured_at)}</span></div>
+  </div>;
+}
 export default function HealthDesk() {
   const router=useRouter();
   const [active,setActive]=useState("Overview");
@@ -88,6 +105,7 @@ export default function HealthDesk() {
   const [counts,setCounts]=useState({patients:0,upcoming_appointments:0,laboratory_results:0,consultations:0});
   const [query,setQuery]=useState("");
   const [selectedPatient,setSelectedPatient]=useState<Patient|null>(null);
+  const [openPatients,setOpenPatients]=useState<Patient[]>([]);
   const [tab,setTab]=useState<TabName>("Summary");
   const [encounters,setEncounters]=useState<Encounter[]>([]);
   const [vitals,setVitals]=useState<Vital[]>([]);
@@ -176,7 +194,28 @@ export default function HealthDesk() {
     setForm(base);setFile(null);setModal(kind);
   }
   function openAppointmentEdit(a:Appointment){setForm({id:a.id,patient_id:a.patient_id,scheduled_at:localDateTime(new Date(a.scheduled_at)),duration_minutes:String(a.duration_minutes),reason:a.reason||"",notes:a.notes||""});setModal("edit-appointment");}
-  function openPatient(patient:Patient){setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);loadPatientRecords(patient).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));}
+  function openPatient(patient:Patient){
+    setOpenPatients(current=>{
+      const existing=current.some(item=>item.id===patient.id);
+      return existing?current.map(item=>item.id===patient.id?patient:item):[...current,patient].slice(-5);
+    });
+    setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);
+    loadPatientRecords(patient).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
+  }
+  function selectOpenPatient(patient:Patient){
+    setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);
+    loadPatientRecords(patient).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
+  }
+  function closeOpenPatient(patientId:string){
+    const remaining=openPatients.filter(item=>item.id!==patientId);
+    setOpenPatients(remaining);
+    if(selectedPatient?.id===patientId){
+      const replacement=remaining[remaining.length-1]??null;
+      setSelectedPatient(replacement);setTab("Summary");
+      if(replacement)loadPatientRecords(replacement).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
+      else {setEncounters([]);setVitals([]);setAllergies([]);setConditions([]);setPatientPrescriptions([]);setLabs([]);setDocuments([]);setFamilyHistory([]);setQuestionnaireResponses([]);}
+    }
+  }
   async function refreshPatient(){if(selectedPatient){await refreshPatients();const r=await api("/api/patients/"+selectedPatient.id);setSelectedPatient(r.patient);await loadPatientRecords(r.patient);}}
 
   async function uploadPatientFile(kind:"laboratory"|"document"){
@@ -307,6 +346,15 @@ export default function HealthDesk() {
         </>}
 
         {active==="Patients"&&<>
+          {openPatients.length>0&&<div className="patient-open-tabs" role="tablist" aria-label="Open patient profiles">
+            {openPatients.map(patient=><div className={"patient-open-tab "+(selectedPatient?.id===patient.id?"active":"")} key={patient.id}>
+              <button type="button" role="tab" aria-selected={selectedPatient?.id===patient.id} onClick={()=>selectOpenPatient(patient)}>
+                <strong>{patient.full_name}</strong><small>{patient.card_number}</small>
+              </button>
+              <button type="button" className="patient-open-tab-close" aria-label={"Close "+patient.full_name} onClick={()=>closeOpenPatient(patient.id)}><X size={13}/></button>
+            </div>)}
+            <span className="patient-open-count">{openPatients.length}/5 open</span>
+          </div>}
           {selectedPatient?<section className="panel patient-record">
             <div className="patient-record-toolbar"><button className="text-link" onClick={()=>setSelectedPatient(null)}>← Patient directory</button><div className="toolbar"><button className="btn btn-secondary" onClick={()=>openModal("edit-patient")}><Settings2 size={14}/> Edit details</button><button className="btn btn-secondary" onClick={()=>window.print()}><Printer size={14}/> Print record</button><button className="btn btn-secondary" onClick={downloadPatientPdf}><ArrowDownToLine size={14}/> Download PDF</button><button className="btn btn-secondary" onClick={()=>openModal("email")}><Mail size={14}/> Email record</button><button className="btn btn-secondary" onClick={()=>openModal("appointment")}><CalendarDays size={14}/> Appointment</button></div></div>
             <div className="patient-identity"><div className="avatar patient-avatar-large">{initials(selectedPatient.full_name)}</div><div className="patient-identity-copy"><div className="eyebrow">PATIENT RECORD · {selectedPatient.card_number}</div><h2>{selectedPatient.full_name}</h2><div className="patient-meta">{ageOf(selectedPatient.date_of_birth)} years <span>·</span>{selectedPatient.gender||"Gender not recorded"}<span>·</span>{selectedPatient.category} patient<span>·</span>{selectedPatient.phone||"No phone"}</div></div><div className="patient-identity-status"><Status value={selectedPatient.status}/></div></div>
@@ -319,7 +367,7 @@ export default function HealthDesk() {
                 <div className="record-info-card"><div className="record-card-title">Latest measurements</div>{vitals[0]?<dl><div><dt>Blood pressure</dt><dd>{vitals[0].systolic_bp??"—"}/{vitals[0].diastolic_bp??"—"} mmHg</dd></div><div><dt>Pulse</dt><dd>{vitals[0].pulse_bpm??"—"} bpm</dd></div><div><dt>Temperature</dt><dd>{vitals[0].temperature_c??"—"} °C</dd></div><div><dt>Weight / Height</dt><dd>{vitals[0].weight_kg??"—"} kg / {vitals[0].height_cm??"—"} cm</dd></div><div><dt>BMI</dt><dd>{vitals[0].bmi??"—"}</dd></div><div><dt>Measured</dt><dd>{dateTimeLabel(vitals[0].measured_at)}</dd></div></dl>:<div className="record-empty-state">No measurements recorded yet.</div>}</div>
                 <div className="record-info-card"><div className="record-card-title">Insurance & emergency contact</div><dl><div><dt>Insurance</dt><dd>{selectedPatient.insurance_provider||"—"}</dd></div><div><dt>Policy / ID</dt><dd>{selectedPatient.insurance_number||"—"}</dd></div><div><dt>Emergency contact</dt><dd>{selectedPatient.emergency_contact_name||"—"}</dd></div><div><dt>Relationship</dt><dd>{selectedPatient.emergency_contact_relationship||"—"}</dd></div><div><dt>Phone</dt><dd>{selectedPatient.emergency_contact_phone||"—"}</dd></div></dl></div>
               </div>
-              <div className="record-info-card section-gap"><div className="record-card-title">Growth and measurement history</div>{growthRecords.length>1&&<div className="growth-chart"><div className="growth-chart-head"><strong>Weight trend</strong><span>{growthMin.toFixed(1)}–{growthMax.toFixed(1)} kg</span></div><svg viewBox="0 0 300 100" role="img" aria-label="Patient weight trend chart"><line x1="10" y1="88" x2="290" y2="88" stroke="#dbe6f0" strokeWidth="1"/><line x1="10" y1="18" x2="10" y2="88" stroke="#dbe6f0" strokeWidth="1"/><polyline points={growthPoints} fill="none" stroke="#2d78bd" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>{growthRecords.map((v,i)=>{const x=growthRecords.length===1?150:12+i*(276/(growthRecords.length-1));const y=88-(growthMax===growthMin?0.5:(Number(v.weight_kg)-growthMin)/(growthMax-growthMin))*68;return <circle key={v.id} cx={x} cy={y} r="3.5" fill="#2d78bd"/>;})}</svg><div className="growth-chart-dates"><span>{dateLabel(growthRecords[0]?.measured_at)}</span><span>{dateLabel(growthRecords[growthRecords.length-1]?.measured_at)}</span></div></div>}{vitals.length>1?<div className="table-wrap"><table className="data-table"><thead><tr><th>Date</th><th>Height (cm)</th><th>Weight (kg)</th><th>BMI</th><th>BP</th></tr></thead><tbody>{vitals.map(v=><tr key={v.id}><td>{dateLabel(v.measured_at)}</td><td>{v.height_cm??"—"}</td><td>{v.weight_kg??"—"}</td><td>{v.bmi??"—"}</td><td>{v.systolic_bp??"—"}/{v.diastolic_bp??"—"}</td></tr>)}</tbody></table></div>:<div className="record-empty-state">Add measurements over time to build the patient&apos;s growth and vital-sign history.</div>}</div><div className="record-info-card section-gap"><div className="record-card-title">Clinical timeline</div>{timeline.map(item=><div className="timeline-row" key={item.type+item.id}><span className="timeline-dot"/><div><strong>{item.label}</strong><small>{item.type} · {dateTimeLabel(item.date)}</small></div></div>)}{!timeline.length&&<div className="record-empty-state">No clinical activity has been recorded yet.</div>}</div>
+              <div className="record-info-card section-gap"><div className="record-card-title">Growth and measurement history</div>{growthRecords.length>1&&<div className="growth-chart"><div className="growth-chart-head"><strong>Weight trend</strong><span>{growthMin.toFixed(1)}–{growthMax.toFixed(1)} kg</span></div><svg viewBox="0 0 300 100" role="img" aria-label="Patient weight trend chart"><line x1="10" y1="88" x2="290" y2="88" stroke="#dbe6f0" strokeWidth="1"/><line x1="10" y1="18" x2="10" y2="88" stroke="#dbe6f0" strokeWidth="1"/><polyline points={growthPoints} fill="none" stroke="#2d78bd" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>{growthRecords.map((v,i)=>{const x=growthRecords.length===1?150:12+i*(276/(growthRecords.length-1));const y=88-(growthMax===growthMin?0.5:(Number(v.weight_kg)-growthMin)/(growthMax-growthMin))*68;return <circle key={v.id} cx={x} cy={y} r="3.5" fill="#2d78bd"/>;})}</svg><div className="growth-chart-dates"><span>{dateLabel(growthRecords[0]?.measured_at)}</span><span>{dateLabel(growthRecords[growthRecords.length-1]?.measured_at)}</span></div></div>}<MeasurementTrend records={vitals} title="Height trend" valueKey="height_cm" unit="cm"/><MeasurementTrend records={vitals} title="BMI trend" valueKey="bmi" unit="kg per square metre"/>{vitals.length>1?<div className="table-wrap"><table className="data-table"><thead><tr><th>Date</th><th>Height (cm)</th><th>Weight (kg)</th><th>BMI</th><th>BP</th></tr></thead><tbody>{vitals.map(v=><tr key={v.id}><td>{dateLabel(v.measured_at)}</td><td>{v.height_cm??"—"}</td><td>{v.weight_kg??"—"}</td><td>{v.bmi??"—"}</td><td>{v.systolic_bp??"—"}/{v.diastolic_bp??"—"}</td></tr>)}</tbody></table></div>:<div className="record-empty-state">Add measurements over time to build the patient&apos;s growth and vital-sign history.</div>}</div><div className="record-info-card section-gap"><div className="record-card-title">Clinical timeline</div>{timeline.map(item=><div className="timeline-row" key={item.type+item.id}><span className="timeline-dot"/><div><strong>{item.label}</strong><small>{item.type} · {dateTimeLabel(item.date)}</small></div></div>)}{!timeline.length&&<div className="record-empty-state">No clinical activity has been recorded yet.</div>}</div>
             </div>}
             {tab==="Consultations"&&<div className="record-content"><div className="record-section-heading"><div><h3>Consultation history</h3><p>Clinical notes, review of systems, examination and treatment plans</p></div><button className="btn btn-primary" onClick={()=>openModal("encounter")}><Plus size={14}/> New consultation</button></div>{encounters.map(e=><div className="record-info-card record-timeline" key={e.id}><div className="row" style={{display:"flex",justifyContent:"space-between",gap:12}}><strong>{dateTimeLabel(e.encounter_date)}</strong><Status value={e.status}/></div><p><strong>Presenting complaint:</strong> {e.chief_complaint||"—"}</p><p><strong>History:</strong> {e.history_of_present_illness||"—"}</p><p><strong>Examination:</strong> {e.examination_notes||"—"}</p><p><strong>Assessment:</strong> {e.assessment||e.diagnosis||"—"}</p><p><strong>Treatment plan:</strong> {e.treatment_plan||"—"}</p>{e.follow_up_date&&<p><strong>Follow-up:</strong> {dateLabel(e.follow_up_date)}</p>}{e.status==="draft"&&isDoctor&&<button className="btn btn-secondary" onClick={()=>signEncounter(e)}><Check size={13}/> Review & sign</button>}</div>)}{!encounters.length&&<div className="record-empty-state">No consultations have been recorded.</div>}</div>}
             {tab==="Diagnoses"&&<div className="record-content"><div className="record-section-heading"><div><h3>Diagnoses and problem list</h3><p>Primary and secondary diagnoses linked to consultations</p></div><button className="btn btn-primary" onClick={()=>openModal("diagnosis")}><Plus size={14}/> Add diagnosis</button></div>{encounters.flatMap(e=>(e.encounter_diagnoses??[]).map(d=>({...d,encounterDate:e.encounter_date}))).map(d=><div className="record-list-row" key={d.id}><HeartPulse size={16}/><span>{d.diagnosis_name}<small>{d.code||"No code"} · {dateLabel(d.encounterDate)}</small></span>{d.is_primary&&<Status value="primary"/>}</div>)}{encounters.filter(e=>e.diagnosis).map(e=><div className="record-list-row" key={e.id}><HeartPulse size={16}/><span>{e.diagnosis}<small>Consultation · {dateLabel(e.encounter_date)}</small></span></div>)}{!encounters.some(e=>e.diagnosis||(e.encounter_diagnoses??[]).length)&&<div className="record-empty-state">No diagnoses recorded yet.</div>}</div>}
