@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     patient_id: patientId,
     encounter_id: typeof body.encounter_id === "string" ? body.encounter_id : null,
     prescribed_by: staff.staff.id,
+    medication_catalog_id: typeof body.medication_catalog_id === "string" ? body.medication_catalog_id : null,
     medication_name: medication,
     dosage: typeof body.dosage === "string" ? body.dosage.trim() : null,
     route: typeof body.route === "string" ? body.route.trim() : null,
