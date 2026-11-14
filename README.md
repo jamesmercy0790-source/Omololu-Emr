@@ -16,7 +16,7 @@ Private, staff-only electronic medical records workspace for Omololu Hospital.
 - Appointment scheduling with daily and weekly views, rescheduling, check-in and overlap protection
 - Clinical encounters, consultation notes, diagnosis records, vitals and measurement history
 - Questionnaire library and patient questionnaire responses
-- Prescriptions and printable prescription PDFs
+- Doctor-managed medication catalogue, linked prescriptions and printable prescription PDFs
 - Patient-specific laboratory reports and documents stored in private object storage
 - Family history, patient timeline, medical-record PDFs and audit history
 - Doctor-managed staff accounts and role-based server-side access checks
