@@ -1,7 +1,104 @@
-import { unavailableResponse } from "@/lib/server/readiness";
+import { NextRequest } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
-// Staff provisioning/deletion must be doctor-only and use server-side Supabase
-// Admin APIs. Never expose the service-role key to browser code.
-export async function GET() { return unavailableResponse("Staff management"); }
-export async function POST() { return unavailableResponse("Staff account creation"); }
-export async function DELETE() { return unavailableResponse("Staff account deletion"); }
+export const dynamic = "force-dynamic";
+
+export async function GET() {
+  const context = await getStaffContext();
+  if (!context) return jsonError("Authentication required.", 401);
+  if (context.staff.role !== "doctor") return jsonError("Only the doctor can manage staff accounts.", 403);
+  const { data, error } = await context.supabase
+    .from("staff_profiles")
+    .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at")
+    .order("created_at", { ascending: true });
+  if (error) return jsonError("Unable to retrieve staff records.", 500);
+  return Response.json({ ok: true, staff: data ?? [] }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+}
+
+export async function POST(request: NextRequest) {
+  const context = await getStaffContext();
+  if (!context) return jsonError("Authentication required.", 401);
+  if (context.staff.role !== "doctor") return jsonError("Only the doctor can invite staff.", 403);
+
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
+  const fullName = typeof body.full_name === "string" ? body.full_name.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const role = typeof body.role === "string" ? body.role : "records_staff";
+  if (fullName.length < 2 || fullName.length > 120) return jsonError("Enter a valid staff name.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Enter a valid staff email address.");
+  if (!["records_staff","laboratory_staff","receptionist","nurse"].includes(role)) return jsonError("The selected staff role is not permitted.");
+
+  const admin = createSupabaseAdminClient();
+  const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    data: { full_name: fullName },
+    redirectTo: "https://emr.omololuhospital.com/login",
+  });
+  if (inviteError || !invitation.user) {
+    return jsonError(inviteError?.message?.toLowerCase().includes("already") ? "This email already has an authentication account. Contact the system administrator." : "The invitation could not be sent. Check Supabase Auth email delivery settings.", 502);
+  }
+
+  const { data: profile, error: profileError } = await admin.from("staff_profiles").insert({
+    auth_user_id: invitation.user.id,
+    full_name: fullName,
+    email,
+    role,
+    is_active: true,
+    is_primary_doctor: false,
+    created_by: context.staff.id,
+  }).select("id,full_name,email,role,is_active,is_primary_doctor,created_at").single();
+
+  if (profileError || !profile) {
+    await admin.auth.admin.deleteUser(invitation.user.id);
+    return jsonError("The invitation was created but the staff profile could not be saved. The invitation account was rolled back.", 500);
+  }
+
+  try {
+    await writeAudit({ actorStaffId: context.staff.id, action: "staff.invited", entityType: "staff_profile", entityId: profile.id, metadata: { role } });
+  } catch {
+    await admin.from("staff_profiles").update({ is_active: false, deleted_at: new Date().toISOString() }).eq("id", profile.id);
+    await admin.auth.admin.updateUserById(invitation.user.id, { ban_duration: "876000h" });
+    return jsonError("The staff profile was created but its audit event failed; the account has been disabled pending review.", 500);
+  }
+
+  return Response.json({ ok: true, staff: profile }, { status: 201, headers: { "Cache-Control": "no-store, max-age=0" } });
+}
+
+export async function PATCH(request: NextRequest) {
+  const context = await getStaffContext();
+  if (!context) return jsonError("Authentication required.", 401);
+  if (context.staff.role !== "doctor") return jsonError("Only the doctor can update staff access.", 403);
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
+  const staffId = typeof body.staff_id === "string" ? body.staff_id : "";
+  const active = body.is_active;
+  if (!staffId || typeof active !== "boolean") return jsonError("A staff ID and access status are required.");
+  if (staffId === context.staff.id) return jsonError("You cannot deactivate your own doctor account.");
+  const admin = createSupabaseAdminClient();
+  const { data: target, error: targetError } = await admin.from("staff_profiles")
+    .select("id,auth_user_id,is_primary_doctor").eq("id", staffId).maybeSingle();
+  if (targetError || !target) return jsonError("Staff record not found.", 404);
+  if (target.is_primary_doctor) return jsonError("The primary doctor account cannot be deactivated here.", 403);
+
+  const { error } = await admin.from("staff_profiles").update({
+    is_active: active,
+    deleted_at: active ? null : new Date().toISOString(),
+  }).eq("id", staffId);
+  if (error) return jsonError("Unable to update staff access.", 500);
+  if (target.auth_user_id) {
+    const { error: authError } = await admin.auth.admin.updateUserById(target.auth_user_id, {
+      ban_duration: active ? "none" : "876000h",
+    });
+    if (authError) {
+      await admin.from("staff_profiles").update({ is_active: !active, deleted_at: null }).eq("id", staffId);
+      return jsonError("Staff access could not be fully updated. The profile change was rolled back.", 500);
+    }
+  }
+  try {
+    await writeAudit({ actorStaffId: context.staff.id, action: active ? "staff.reactivated" : "staff.deactivated", entityType: "staff_profile", entityId: staffId });
+  } catch {
+    return jsonError("Staff access was updated, but the audit event failed. Review the audit log before continuing.", 500);
+  }
+  return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+}
