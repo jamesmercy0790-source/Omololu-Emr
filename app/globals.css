@@ -100,3 +100,6 @@
 .login-security{display:flex;align-items:center;gap:8px;border-top:1px solid #eef2f7;padding-top:16px;margin-top:22px;color:#718096;font-size:10px}
 .login-security svg{color:#16a34a;flex:none}
 @media(max-width:520px){.login-shell{padding:14px}.login-card{padding:25px 20px}}
+
+
+.login-success{display:grid;gap:9px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;border-radius:8px;padding:12px;font-size:11px;line-height:1.5;margin:0 0 15px}
