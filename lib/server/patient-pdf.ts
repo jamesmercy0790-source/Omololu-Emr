@@ -55,6 +55,8 @@ export async function createPatientPdf(supabase: any, patientId: string): Promis
   row("Phone",patient.phone);
   row("Email",patient.email);
   row("Address",patient.address);
+  row("Occupation",patient.occupation);
+  row("Marital status",patient.marital_status);
   row("Blood group / Genotype",[patient.blood_group,patient.genotype].filter(Boolean).join(" / "));
   row("Insurance",[patient.insurance_provider,patient.insurance_number].filter(Boolean).join(" · "));
   row("Emergency contact",[patient.emergency_contact_name,patient.emergency_contact_relationship,patient.emergency_contact_phone].filter(Boolean).join(" · "));
