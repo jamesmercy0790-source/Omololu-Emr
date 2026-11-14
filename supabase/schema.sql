@@ -527,3 +527,7 @@ grant update (status,reviewed_by,reviewed_at,notes) on public.laboratory_results
 -- The following tables currently expose no update workflow to the browser.
 -- Keep them insert/read-only until an audited update endpoint is introduced.
 
+
+-- Only the doctor can sign a consultation; signatures are server-side.
+revoke update (status,signed_at,signed_by) on public.encounters from authenticated;
+
