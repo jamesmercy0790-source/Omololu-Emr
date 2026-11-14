@@ -1,0 +1,23 @@
+import { NextRequest } from "next/server";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { getR2BucketName, getR2Client } from "@/lib/server/r2";
+import { getStaffContext, jsonError } from "@/lib/server/auth";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
+  const staff = await getStaffContext();
+  if (!staff) return jsonError("Authentication required.", 401);
+  const { id } = await context.params;
+  const kind = request.nextUrl.searchParams.get("kind");
+  if (kind !== "laboratory" && kind !== "document") return jsonError("A valid file category is required.");
+  const table = kind === "laboratory" ? "laboratory_results" : "patient_documents";
+  const { data: record, error } = await staff.supabase.from(table)
+    .select("id,patient_id,storage_key,original_file_name,content_type")
+    .eq("id", id).maybeSingle();
+  if (error || !record) return jsonError("File record not found or access denied.", 404);
+  const command = new GetObjectCommand({ Bucket: getR2BucketName(), Key: record.storage_key });
+  const url = await getSignedUrl(getR2Client(), command, { expiresIn: 60 });
+  return Response.json({ ok: true, url, file_name: record.original_file_name, content_type: record.content_type, expires_in: 60 }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+}
