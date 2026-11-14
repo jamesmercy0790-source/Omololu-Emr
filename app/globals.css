@@ -103,3 +103,100 @@
 
 
 .login-success{display:grid;gap:9px;border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;border-radius:8px;padding:12px;font-size:11px;line-height:1.5;margin:0 0 15px}
+
+
+/* Connected EMR workspace */
+.mobile-menu{display:none}
+.content-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:18px;align-items:start}
+.quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:14px}
+.quick-action{display:grid;gap:7px;text-align:left;padding:13px;border:1px solid #e5edf5;border-radius:10px;background:#fff;color:#234057;cursor:pointer;transition:border-color .18s,background .18s}
+.quick-action:hover{border-color:#93c5fd;background:#f8fbff}
+.quick-action svg{color:#2563eb}
+.quick-action strong{font-size:11px}
+.quick-action span{font-size:10px;color:#7a8b9a;line-height:1.4}
+.patient-record{overflow:hidden}
+.patient-record-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid #edf1f5}
+.patient-identity{display:flex;align-items:center;gap:15px;padding:22px 20px}
+.patient-avatar-large{width:54px;height:54px;font-size:17px;flex:none}
+.patient-identity-copy{min-width:0;flex:1}
+.patient-identity-copy h2{font-size:20px;margin:4px 0 5px;color:#183246}
+.patient-meta{display:flex;flex-wrap:wrap;gap:8px;color:#718096;font-size:11px}
+.patient-identity-status{align-self:flex-start}
+.record-tabs{display:flex;gap:4px;overflow-x:auto;padding:0 18px;border-bottom:1px solid #e9eef3;scrollbar-width:thin}
+.record-tab{white-space:nowrap;border:0;border-bottom:2px solid transparent;background:transparent;padding:12px 13px;color:#708394;font-size:11px;font-weight:700;cursor:pointer}
+.record-tab.active{color:#2563eb;border-bottom-color:#2563eb}
+.record-content{padding:20px}
+.record-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.record-section-heading h3{font-size:14px;color:#1f3447;margin:0 0 4px}
+.record-section-heading p{font-size:10px;color:#8090a0;margin:0}
+.record-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.record-info-card{border:1px solid #e6edf4;border-radius:10px;padding:15px;background:#fff;min-width:0}
+.record-card-title{font-size:11px;font-weight:800;color:#314b60;margin-bottom:12px}
+.record-info-card dl{display:grid;gap:10px;margin:0}
+.record-info-card dl>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #f0f3f6;padding-bottom:7px}
+.record-info-card dt{font-size:10px;color:#8392a0}
+.record-info-card dd{font-size:10px;color:#2b4053;font-weight:700;margin:0;text-align:right;overflow-wrap:anywhere}
+.record-empty-line{display:flex;align-items:flex-start;gap:8px;padding:7px 0;color:#64788a;font-size:10px}
+.record-empty-line svg{flex:none;color:#2563eb}
+.record-list-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #e8eef4;border-radius:9px;margin-bottom:8px;color:#37516a;font-size:11px}
+.record-list-row>svg{flex:none;color:#2563eb}
+.record-list-row>span{flex:1;min-width:0}
+.record-list-row small{display:block;color:#8493a1;font-size:10px;margin-top:4px}
+.record-timeline{margin-bottom:12px}
+.record-timeline p{font-size:11px;line-height:1.55;color:#536a7d;margin:10px 0}
+.record-empty-state{display:grid;place-items:center;gap:8px;padding:30px 16px;text-align:center;color:#8797a5;font-size:11px}
+.record-empty-state svg{color:#8bb4e9}
+.record-empty-state h3{font-size:13px;color:#456078;margin:4px 0}
+.record-empty-state p{margin:0;max-width:360px;line-height:1.55}
+.empty-state{padding:25px;text-align:center;color:#8493a1;font-size:11px}
+.section-gap{margin-top:15px}
+.filter-input{height:34px;border:1px solid #dfe7ef;border-radius:7px;padding:0 9px;background:#fff;color:#425a6f;font-size:10px;min-width:110px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.form-field{display:grid;gap:6px;min-width:0;font-size:10px;font-weight:700;color:#506579}
+.form-field>span{font-size:10px}
+.form-field.full,.form-note.full{grid-column:1/-1}
+.form-control{width:100%;min-width:0;min-height:36px;border:1px solid #dce5ed;border-radius:7px;padding:8px 10px;background:#fff;color:#294155;font:11px Arial,sans-serif;outline:none}
+.form-control:focus{border-color:#75a9e8;box-shadow:0 0 0 3px #eff6ff}
+.form-control.record-textarea{min-height:76px;resize:vertical;line-height:1.5}
+.form-note{font-size:10px;line-height:1.5;color:#8292a1;margin:0}
+.modal{max-height:min(90vh,850px);overflow:auto}
+.modal-body{max-height:calc(90vh - 130px);overflow-y:auto}
+.modal-actions{position:sticky;bottom:0;background:#fff}
+@media(max-width:1050px){.content-grid{grid-template-columns:1fr}.stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ .mobile-menu{display:inline-flex}
+ .sidebar{position:fixed;z-index:60;left:0;top:0;bottom:0;transform:translateX(-105%);transition:transform .2s;box-shadow:12px 0 36px rgba(15,35,55,.12)}
+ .sidebar.open{transform:translateX(0)}
+ .main{margin-left:0!important;width:100%}
+ .topbar{padding:0 14px}
+ .top-actions .search-box{width:min(45vw,230px)}
+ .main-content{padding:18px 14px}
+ .page-heading{align-items:flex-start;gap:10px}
+ .page-title{font-size:21px}
+ .patient-record-toolbar,.record-section-heading{align-items:flex-start;flex-direction:column}
+ .patient-identity{align-items:flex-start;padding:16px}
+ .patient-meta{gap:6px}
+ .record-summary-grid{grid-template-columns:1fr}
+ .record-content{padding:14px}
+ .toolbar{flex-wrap:wrap}
+ .panel-head{flex-wrap:wrap;gap:10px}
+ .form-grid{grid-template-columns:1fr}
+ .form-field.full,.form-note.full{grid-column:auto}
+}
+@media(max-width:480px){
+ .stats-grid{grid-template-columns:1fr 1fr;gap:9px}
+ .stat-card{padding:12px}
+ .stat-value{font-size:22px}
+ .quick-grid{grid-template-columns:1fr 1fr;padding:10px}
+ .top-actions .search-box{width:42vw}
+ .patient-identity{flex-wrap:wrap}
+ .patient-identity-status{margin-left:auto}
+ .modal{width:calc(100vw - 18px);margin:9px}
+}
+@media print{
+ .sidebar,.topbar,.page-heading,.patient-record-toolbar,.record-tabs,.btn,.icon-btn{display:none!important}
+ .main{margin:0!important;width:100%!important}
+ .main-content{padding:0!important}
+ .panel{border:0!important;box-shadow:none!important}
+ body{background:#fff!important}
+}
