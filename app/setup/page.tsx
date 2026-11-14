@@ -30,7 +30,7 @@ export default function FirstRunSetupPage() {
     <div className="login-brand"><div className="brand-mark">OH</div><div><strong>Omololu Health Desk</strong><span>First-run administrator setup</span></div></div>
     <div className="login-icon"><LockKeyhole size={20}/></div>
     <h1>Set up the primary doctor</h1>
-    <p className="login-copy">This one-time setup creates the hospital's primary doctor account. It is disabled automatically after the first staff profile is created.</p>
+    <p className="login-copy">This one-time setup creates the hospital&apos;s primary doctor account. It is disabled automatically after the first staff profile is created.</p>
     {error&&<div className="login-error" role="alert">{error}</div>}
     {success&&<div className="login-success" role="status">{success}<button className="text-link" onClick={()=>router.push("/login")}>Go to sign in</button></div>}
     {!success&&<form onSubmit={submit} className="login-form">
