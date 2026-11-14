@@ -25,9 +25,10 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const claims = data?.claims;
   const isLogin = request.nextUrl.pathname.startsWith("/login");
+  const isSetup = request.nextUrl.pathname.startsWith("/setup");
 
   if (!claims) {
-    if (isLogin) return response;
+    if (isLogin || isSetup) return response;
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
@@ -38,11 +39,11 @@ export async function proxy(request: NextRequest) {
     .maybeSingle();
 
   if (!staff?.is_active) {
-    if (isLogin) return response;
+    if (isLogin || isSetup) return response;
     return NextResponse.redirect(new URL("/login?unauthorized=1", request.url));
   }
 
-  if (isLogin) return NextResponse.redirect(new URL("/", request.url));
+  if (isLogin || isSetup) return NextResponse.redirect(new URL("/", request.url));
   return response;
 }
 
