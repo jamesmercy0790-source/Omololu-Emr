@@ -1,40 +1,31 @@
-# API integration plan
+# API and backend status
 
-The current application is a frontend prototype. All visible sample patients and activity are fictitious demonstration data.
+The EMR frontend now uses authenticated Next.js route handlers backed by the dedicated Supabase project and private Cloudflare R2 object storage.
 
-## Services to connect
-1. Supabase Auth — invite-only staff accounts, sessions, MFA and doctor-managed access.
-2. Supabase PostgreSQL — patient/family records, appointments, encounters, prescriptions, laboratory metadata and audit events.
-3. Cloudflare R2 — private file storage for lab reports and patient documents. Store only object keys in PostgreSQL.
-4. Email provider — send generated PDF attachments after server-side authorization and recipient confirmation.
+## Implemented API areas
 
-## API boundaries already scaffolded
-- `GET /api/health` — reports whether integrations are configured; never returns secrets.
-- `GET|POST /api/patients` — intentionally unavailable until Supabase authentication and RLS are implemented.
-- `GET|POST /api/laboratory` — intentionally unavailable until authenticated upload, validation and private R2 storage are implemented.
-- `GET|POST|DELETE /api/staff` — intentionally unavailable until doctor-only server-side account administration is implemented.
+- `/api/me`, `/api/overview`, `/api/health` — active staff identity, dashboard counts and integration health.
+- `/api/patients`, `/api/patients/[id]` — patient search, registration and demographic updates.
+- `/api/appointments`, `/api/appointments/[id]` — scheduling, rescheduling and status changes.
+- `/api/encounters`, `/api/encounters/[id]` — clinical consultation drafts and doctor-only signing.
+- `/api/vitals`, `/api/allergies`, `/api/conditions`, `/api/diagnoses`, `/api/family-history` — clinical observations and problem history.
+- `/api/prescriptions`, `/api/prescriptions/[id]` — medication records and branded prescription PDF.
+- `/api/laboratory`, `/api/laboratory/[id]`, `/api/documents`, `/api/files/[id]` — private R2 uploads, server-side verification and short-lived signed reads.
+- `/api/questionnaires`, `/api/questionnaire-responses`, `/api/note-templates` — reusable assessments and consultation templates.
+- `/api/records/export`, `/api/records/email` — confidential patient PDF export and SMTP email delivery.
+- `/api/staff`, `/api/audit`, `/api/setup/doctor` — doctor-managed staff access, audit history and one-time first-doctor provisioning.
 
-## Non-negotiable security requirements
-- Never expose Supabase service-role credentials, R2 credentials or email API keys in browser code.
-- Do not use user-editable metadata for authorization.
-- Every clinical table must have reviewed RLS policies.
-- Staff creation/deletion must be performed on the server with doctor role verification.
-- Staff deletion must revoke sessions where supported and create an audit event.
-- All R2 objects remain private; use short-lived signed URLs only after checking patient-level authorization.
-- Validate upload size, MIME type and file signature; generate storage keys server-side.
-- PDF export and email attachment generation must run server-side after checking staff permissions.
-- Do not log medical record content, access tokens, passwords or secrets.
-- No public patient registration endpoint.
+## Authentication and authorization
 
-## Family card numbers
-Store the base family card number once in `family_groups`. Each family member gets a separate patient row with a unique suffix (a, b, c, ...), a unique full card number, a relationship label (father, mother, son, daughter, child, guardian or other), and independent clinical records. Individual patients keep their own physical card number without a family suffix. Do not use the shared family number as a patient identifier by itself.
+- Browser sessions use Supabase Auth with the publishable key.
+- Server routes validate the signed-in user and active `staff_profiles` record.
+- Supabase RLS is enabled on all public tables. The service secret is used only by server-side administrative operations.
+- No public staff sign-up or client-side role assignment is allowed.
+- Signed consultations are locked; the signature endpoint is restricted to the doctor role.
+- File records are patient-bound and private. The API does not return public bucket URLs.
 
-## Before production
-- Create a dedicated Supabase project for the EMR.
-- Review and apply `supabase/schema.sql` as a versioned migration.
-- Test RLS with doctor, records staff, laboratory staff, receptionist, nurse, inactive staff and unauthenticated sessions.
-- Configure private R2 bucket CORS, backups and retention.
-- Configure email delivery, PDF generation and attachment size limits.
-- Add MFA, rate limits, security headers, monitoring, backups and recovery tests.
-- Replace the prototype profile with real Supabase session handling.
-- Remove all demonstration data before loading any real patient information.
+## Production prerequisites
+
+See [PRODUCTION-SETUP.md](./PRODUCTION-SETUP.md) for the first-doctor setup token, Supabase Auth SMTP, Cloudflare R2 CORS and transactional SMTP configuration.
+
+The backend code and database migrations are deployed, but the live environment must still be provisioned and tested with the primary doctor account and the required SMTP/CORS settings before real patient data is entered.
