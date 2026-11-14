@@ -1,6 +1,105 @@
-import { unavailableResponse } from "@/lib/server/readiness";
+import { NextRequest } from "next/server";
+import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { getR2BucketName, getR2Client } from "@/lib/server/r2";
+import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
-// Uploads require authenticated patient access, validation, private R2 storage
-// and an audit event before this endpoint is enabled.
-export async function GET() { return unavailableResponse("Laboratory records"); }
-export async function POST() { return unavailableResponse("Laboratory upload"); }
+export const dynamic = "force-dynamic";
+const noStore = { "Cache-Control": "no-store, max-age=0" };
+const allowed = new Set(["application/pdf","image/jpeg","image/png"]);
+const maxBytes = 15 * 1024 * 1024;
+
+function extensionFor(type: string) {
+  return type === "application/pdf" ? "pdf" : type === "image/png" ? "png" : "jpg";
+}
+
+function validSignature(type: string, bytes: Uint8Array) {
+  if (type === "application/pdf") return new TextDecoder().decode(bytes.slice(0,4)) === "%PDF";
+  if (type === "image/png") return bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
+  if (type === "image/jpeg") return bytes.length >= 3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
+  return false;
+}
+
+export async function GET(request: NextRequest) {
+  const staff = await getStaffContext();
+  if (!staff) return jsonError("Authentication required.", 401);
+  const patientId = request.nextUrl.searchParams.get("patient_id");
+  let query = staff.supabase.from("laboratory_results").select("id,patient_id,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,reviewed_by,reviewed_at,notes,created_at").order("result_date", { ascending: false }).limit(200);
+  if (patientId) query = query.eq("patient_id", patientId);
+  const { data, error } = await query;
+  if (error) return jsonError("Unable to retrieve laboratory records.", 500);
+  return Response.json({ ok: true, results: data ?? [] }, { headers: noStore });
+}
+
+export async function POST(request: NextRequest) {
+  const staff = await getStaffContext();
+  if (!staff) return jsonError("Authentication required.", 401);
+  if (!["doctor","laboratory_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to upload laboratory results.", 403);
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
+  const patientId = typeof body.patient_id === "string" ? body.patient_id : "";
+  const testName = typeof body.test_name === "string" ? body.test_name.trim() : "";
+  const fileName = typeof body.file_name === "string" ? body.file_name.trim().slice(0,180) : "";
+  const contentType = typeof body.content_type === "string" ? body.content_type.toLowerCase() : "";
+  const size = Number(body.file_size_bytes);
+  if (!patientId || testName.length < 2 || !fileName) return jsonError("Patient, test name and file name are required.");
+  if (!allowed.has(contentType)) return jsonError("Only PDF, PNG and JPEG laboratory files are accepted.");
+  if (!Number.isInteger(size) || size < 1 || size > maxBytes) return jsonError("File size must be between 1 byte and 15 MB.");
+  const { data: patient } = await staff.supabase.from("patients").select("id").eq("id", patientId).maybeSingle();
+  if (!patient) return jsonError("Patient not found.", 404);
+
+  const bucket = getR2BucketName();
+  const key = `patients/${patientId}/laboratory/${crypto.randomUUID()}.${extensionFor(contentType)}`;
+  const client = getR2Client();
+  const command = new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: size });
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
+  return Response.json({ ok: true, upload_url: uploadUrl, storage_key: key, required_headers: { "Content-Type": contentType }, expires_in: 300 }, { headers: noStore });
+}
+
+export async function PUT(request: NextRequest) {
+  const staff = await getStaffContext();
+  if (!staff) return jsonError("Authentication required.", 401);
+  if (!["doctor","laboratory_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to finalize laboratory uploads.", 403);
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
+  const patientId = typeof body.patient_id === "string" ? body.patient_id : "";
+  const key = typeof body.storage_key === "string" ? body.storage_key : "";
+  const testName = typeof body.test_name === "string" ? body.test_name.trim() : "";
+  const fileName = typeof body.file_name === "string" ? body.file_name.trim().slice(0,180) : "";
+  const contentType = typeof body.content_type === "string" ? body.content_type.toLowerCase() : "";
+  const expectedSize = Number(body.file_size_bytes);
+  if (!patientId || !key.startsWith(`patients/${patientId}/laboratory/`) || !testName || !fileName || !allowed.has(contentType) || !Number.isInteger(expectedSize) || expectedSize < 1 || expectedSize > maxBytes) return jsonError("Invalid upload confirmation details.");
+  const client = getR2Client();
+  const bucket = getR2BucketName();
+  try {
+    const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    if (!head.ContentLength || head.ContentLength !== expectedSize || head.ContentLength > maxBytes || head.ContentType !== contentType) throw new Error("The uploaded file does not match its declared details.");
+    const sample = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: "bytes=0-15" }));
+    const bytes = sample.Body ? await sample.Body.transformToByteArray() : new Uint8Array();
+    if (!validSignature(contentType, bytes)) throw new Error("The uploaded file signature is invalid.");
+  } catch {
+    return jsonError("The file could not be verified in private storage. Please upload it again.", 422);
+  }
+
+  const { data, error } = await staff.supabase.from("laboratory_results").insert({
+    patient_id: patientId,
+    test_name: testName,
+    category: typeof body.category === "string" ? body.category.trim() : null,
+    laboratory_name: typeof body.laboratory_name === "string" ? body.laboratory_name.trim() : null,
+    result_date: typeof body.result_date === "string" && !Number.isNaN(Date.parse(body.result_date)) ? body.result_date : new Date().toISOString().slice(0,10),
+    status: "uploaded",
+    storage_key: key,
+    original_file_name: fileName,
+    content_type: contentType,
+    file_size_bytes: expectedSize,
+    uploaded_by: staff.staff.id,
+    notes: typeof body.notes === "string" ? body.notes.trim() : null,
+  }).select("id,patient_id,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,created_at").single();
+
+  if (error || !data) {
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    return jsonError("The laboratory record could not be saved. The uploaded file has been removed.", 500);
+  }
+  await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", entityId: data.id, patientId });
+  return Response.json({ ok: true, result: data }, { status: 201, headers: noStore });
+}
