@@ -49,6 +49,7 @@ async function api(path:string, method="GET", body?:unknown) {
   return result;
 }
 
+function localDateString(value=new Date()) { const local=new Date(value.getTime()-value.getTimezoneOffset()*60000); return local.toISOString().slice(0,10); }
 function localDateTime(value?:Date) {
   const date=value??new Date(Date.now()+60*60*1000);
   const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
@@ -101,7 +102,7 @@ export default function HealthDesk() {
   const [busy,setBusy]=useState(false);
   const [toast,setToast]=useState("");
   const [mobileOpen,setMobileOpen]=useState(false);
-  const [appointmentDate,setAppointmentDate]=useState(new Date().toISOString().slice(0,10));
+  const [appointmentDate,setAppointmentDate]=useState(localDateString());
   const [calendarMode,setCalendarMode]=useState<"day"|"week">("day");
 
   const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3500);};
@@ -155,7 +156,7 @@ export default function HealthDesk() {
   },[patients,selectedPatient]);
 
   function openModal(kind:ModalKind){
-    const base:Record<string,string>={patient_id:selectedPatient?.id??"",recipient_email:selectedPatient?.email??"",questionnaire_id:questionnaires[0]?.id??"",category:"individual",gender:"Female",date_of_birth:"",family_suffix:"a",family_relationship:"father",scheduled_at:localDateTime(),duration_minutes:"30",severity:"unknown",status:"active",refills:"0",role:"records_staff",result_date:new Date().toISOString().slice(0,10),document_type:"General",relationship:"Father"};
+    const base:Record<string,string>={patient_id:selectedPatient?.id??"",recipient_email:selectedPatient?.email??"",questionnaire_id:questionnaires[0]?.id??"",category:"individual",gender:"Female",date_of_birth:"",family_suffix:"a",family_relationship:"father",scheduled_at:localDateTime(),duration_minutes:"30",severity:"unknown",status:"active",refills:"0",role:"records_staff",result_date:localDateString(),document_type:"General",relationship:"Father"};
     if(kind==="edit-patient"&&selectedPatient){Object.assign(base,{full_name:selectedPatient.full_name,date_of_birth:selectedPatient.date_of_birth||"",gender:selectedPatient.gender||"",phone:selectedPatient.phone||"",email:selectedPatient.email||"",address:selectedPatient.address||"",blood_group:selectedPatient.blood_group||"",genotype:selectedPatient.genotype||"",insurance_provider:selectedPatient.insurance_provider||"",insurance_number:selectedPatient.insurance_number||"",emergency_contact_name:selectedPatient.emergency_contact_name||"",emergency_contact_relationship:selectedPatient.emergency_contact_relationship||"",emergency_contact_phone:selectedPatient.emergency_contact_phone||"",status:selectedPatient.status});}
     setForm(base);setFile(null);setModal(kind);
   }
@@ -167,7 +168,7 @@ export default function HealthDesk() {
     if(!selectedPatient||!file)throw new Error("Choose a file first.");
     const route=kind==="laboratory"?"/api/laboratory":"/api/documents";
     const meta={patient_id:selectedPatient.id,file_name:file.name,content_type:file.type,file_size_bytes:file.size,
-      test_name:form.test_name||"Laboratory report",category:form.category||"",laboratory_name:form.laboratory_name||"",result_date:form.result_date||new Date().toISOString().slice(0,10),
+      test_name:form.test_name||"Laboratory report",category:form.category||"",laboratory_name:form.laboratory_name||"",result_date:form.result_date||localDateString(),
       document_type:form.document_type||"General",description:form.description||""};
     const upload=await api(route,"POST",meta);
     const sent=await fetch(upload.upload_url,{method:"PUT",headers:upload.required_headers,body:file});
@@ -365,7 +366,7 @@ export default function HealthDesk() {
         {modal==="questionnaire-response"&&<div className="form-grid"><Field label="Questionnaire" value={form.questionnaire_id||""} onChange={v=>setValue("questionnaire_id",v)} options={questionnaires.map(q=>q.id)}/>{(questionnaires.find(q=>q.id===form.questionnaire_id)?.schema??[]).map((question:any)=><Field key={question.id} label={question.label} value={form["answer_"+question.id]||""} onChange={v=>setValue("answer_"+question.id,v)} required={Boolean(question.required)}/>)}<Field label="Overall severity" value={form.severity||"Not assessed"} onChange={v=>setValue("severity",v)} options={["Not assessed","Mild","Moderate","Severe"]}/></div>}
         {modal==="questionnaire"&&<div className="form-grid"><Field label="Questionnaire title" value={form.title||""} onChange={v=>setValue("title",v)} required/><Field label="Description" value={form.description||""} onChange={v=>setValue("description",v)}/><Area label="Questions (one per line)" value={form.questions||""} onChange={v=>setValue("questions",v)} placeholder={"Describe your symptoms\nWhen did they begin?\nHow severe are they?"}/></div>}
         {modal==="template"&&<div className="form-grid"><Field label="Template name" value={form.name||""} onChange={v=>setValue("name",v)} required/><Field label="Category" value={form.category||"consultation"} onChange={v=>setValue("category",v)} options={["consultation","follow_up","review","discharge"]}/><Area label="Presenting complaint prompt" value={form.chief_complaint||""} onChange={v=>setValue("chief_complaint",v)}/><Area label="History prompt" value={form.history||""} onChange={v=>setValue("history",v)}/><Area label="Examination prompt" value={form.examination||""} onChange={v=>setValue("examination",v)}/><Area label="Assessment prompt" value={form.assessment||""} onChange={v=>setValue("assessment",v)}/><Area label="Treatment plan prompt" value={form.plan||""} onChange={v=>setValue("plan",v)}/></div>}
-        {(modal==="laboratory"||modal==="document")&&<div className="form-grid">{modal==="laboratory"?<><Field label="Test name" value={form.test_name||""} onChange={v=>setValue("test_name",v)} required/><Field label="Category" value={form.category||""} onChange={v=>setValue("category",v)}/><Field label="Laboratory name" value={form.laboratory_name||""} onChange={v=>setValue("laboratory_name",v)}/><Field label="Result date" value={form.result_date||new Date().toISOString().slice(0,10)} onChange={v=>setValue("result_date",v)} type="date"/></>:<><Field label="Document category" value={form.document_type||"General"} onChange={v=>setValue("document_type",v)} options={["General","Referral","Discharge summary","Imaging","Consent","Medical report","Other"]}/><Field label="Description" value={form.description||""} onChange={v=>setValue("description",v)}/></>}<label className="form-field full"><span>Select PDF, PNG or JPEG (max 15 MB)</span><input className="form-control" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={e=>setFile(e.target.files?.[0]??null)} required/></label><p className="form-note full">The file is uploaded to private storage and is accessible only after staff authorization.</p></div>}
+        {(modal==="laboratory"||modal==="document")&&<div className="form-grid">{modal==="laboratory"?<><Field label="Test name" value={form.test_name||""} onChange={v=>setValue("test_name",v)} required/><Field label="Category" value={form.category||""} onChange={v=>setValue("category",v)}/><Field label="Laboratory name" value={form.laboratory_name||""} onChange={v=>setValue("laboratory_name",v)}/><Field label="Result date" value={form.result_date||localDateString()} onChange={v=>setValue("result_date",v)} type="date"/></>:<><Field label="Document category" value={form.document_type||"General"} onChange={v=>setValue("document_type",v)} options={["General","Referral","Discharge summary","Imaging","Consent","Medical report","Other"]}/><Field label="Description" value={form.description||""} onChange={v=>setValue("description",v)}/></>}<label className="form-field full"><span>Select PDF, PNG or JPEG (max 15 MB)</span><input className="form-control" type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" onChange={e=>setFile(e.target.files?.[0]??null)} required/></label><p className="form-note full">The file is uploaded to private storage and is accessible only after staff authorization.</p></div>}
       </div>
       <div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={()=>setModal(null)}>Cancel</button><button type="submit" className="btn btn-primary" disabled={busy}>{busy?"Saving…":modal==="laboratory"||modal==="document"?"Upload securely":"Save"}</button></div>
     </form></div>}
