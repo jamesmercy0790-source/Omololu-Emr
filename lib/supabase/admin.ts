@@ -1,9 +1,9 @@
 import "server-only";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-let adminClient: any = null;
+let adminClient: SupabaseClient | null = null;
 
-export function createSupabaseAdminClient(): any {
+export function createSupabaseAdminClient(): SupabaseClient {
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const secret = process.env.SUPABASE_SECRET_KEY;
   if (!url || !secret) throw new Error("Supabase server secret is not configured.");
