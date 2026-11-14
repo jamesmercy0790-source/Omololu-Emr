@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const search = request.nextUrl.searchParams.get("q")?.trim();
   const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get("limit") || 100), 1), 200);
   let query = context.supabase.from("patients")
-    .select("id,card_number,category,family_group_id,family_suffix,family_relationship,full_name,date_of_birth,gender,phone,email,address,blood_group,genotype,insurance_provider,insurance_number,emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,status,created_at,updated_at")
+    .select("id,card_number,category,family_group_id,family_suffix,family_relationship,full_name,date_of_birth,gender,phone,email,address,occupation,marital_status,blood_group,genotype,insurance_provider,insurance_number,emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,status,created_at,updated_at")
     .order("created_at", { ascending: false }).limit(limit);
   if (search) {
     const safe = search.replace(/[,%()]/g, " ").trim();
@@ -62,6 +62,8 @@ export async function POST(request: NextRequest) {
     phone: typeof body.phone === "string" ? body.phone.trim() : null,
     email: typeof body.email === "string" ? body.email.trim().toLowerCase() : null,
     address: typeof body.address === "string" ? body.address.trim() : null,
+    occupation: typeof body.occupation === "string" ? body.occupation.trim() : null,
+    marital_status: typeof body.marital_status === "string" ? body.marital_status.trim() : null,
     blood_group: typeof body.blood_group === "string" ? body.blood_group.trim() : null,
     genotype: typeof body.genotype === "string" ? body.genotype.trim() : null,
     insurance_provider: typeof body.insurance_provider === "string" ? body.insurance_provider.trim() : null,
