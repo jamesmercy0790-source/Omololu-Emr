@@ -78,3 +78,25 @@
 .tab-close{display:grid;place-items:center;width:23px;height:23px;border:0;border-radius:5px;background:transparent;color:#94a3b8;flex:none}
 .tab-close:hover{background:#dbeafe;color:#1d4ed8}
 @media(max-width:600px){.open-patient-tabs{padding-left:12px;padding-right:12px}.open-patient-tab{max-width:175px}}
+
+
+/* Secure staff authentication */
+.login-shell{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(145deg,#f5f9ff 0%,#edf4fb 55%,#f8fbff 100%)}
+.login-card{width:min(440px,100%);padding:34px;background:#fff;border:1px solid #e2eaf3;border-radius:18px;box-shadow:0 22px 70px rgba(24,55,85,.09)}
+.login-brand{display:flex;align-items:center;gap:12px;margin-bottom:34px}
+.login-brand>div:last-child{display:grid;gap:4px}
+.login-brand strong{font:800 14px Manrope,Arial,sans-serif;color:#183246}
+.login-brand span{font-size:10px;color:#8393a3}
+.login-icon{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;background:#eff6ff;color:#2563eb;margin-bottom:18px}
+.login-card h1{font:800 24px Manrope,Arial,sans-serif;color:#172b3a;margin:0 0 7px}
+.login-copy{font-size:12px;line-height:1.6;color:#718096;margin:0 0 22px}
+.login-form{display:grid;gap:15px}
+.login-form label{display:grid;gap:7px;font-size:11px;font-weight:700;color:#475569}
+.login-form input{height:43px;border:1px solid #dbe4ee;border-radius:8px;padding:0 12px;font:12px Arial,sans-serif;color:#243746;outline:none}
+.login-form input:focus{border-color:#60a5fa;box-shadow:0 0 0 3px #eff6ff}
+.login-submit{width:100%;height:43px;justify-content:center;margin-top:4px}
+.login-submit:disabled{opacity:.65;cursor:wait}
+.login-error{border:1px solid #fecaca;background:#fff1f2;color:#b42318;border-radius:8px;padding:11px 12px;font-size:11px;line-height:1.5;margin:0 0 15px}
+.login-security{display:flex;align-items:center;gap:8px;border-top:1px solid #eef2f7;padding-top:16px;margin-top:22px;color:#718096;font-size:10px}
+.login-security svg{color:#16a34a;flex:none}
+@media(max-width:520px){.login-shell{padding:14px}.login-card{padding:25px 20px}}
