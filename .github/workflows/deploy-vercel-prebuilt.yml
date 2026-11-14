@@ -2,6 +2,9 @@ name: Deploy Omololu Health Desk (prebuilt)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
 
 permissions:
   contents: read
