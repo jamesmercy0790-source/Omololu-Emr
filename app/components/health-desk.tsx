@@ -49,16 +49,19 @@ async function api(path:string, method="GET", body?:unknown) {
   return result;
 }
 
-function localDateString(value=new Date()) { const local=new Date(value.getTime()-value.getTimezoneOffset()*60000); return local.toISOString().slice(0,10); }
+function hospitalDateParts(value=new Date()) {
+  const parts=new Intl.DateTimeFormat("en-NG",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(value);
+  return Object.fromEntries(parts.map(part=>[part.type,part.value])) as Record<string,string>;
+}
+function localDateString(value=new Date()) { const p=hospitalDateParts(value); return p.year+"-"+p.month+"-"+p.day; }
 function localDateTime(value?:Date) {
-  const date=value??new Date(Date.now()+60*60*1000);
-  const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
-  return local.toISOString().slice(0,16);
+  const date=value??new Date(Date.now()+60*60*1000);const p=hospitalDateParts(date);
+  return p.year+"-"+p.month+"-"+p.day+"T"+p.hour+":"+p.minute;
 }
 function initials(name:string) { return name.split(" ").filter(Boolean).slice(0,2).map(x=>x[0]).join("").toUpperCase() || "PT"; }
 function ageOf(dob:string|null) { if(!dob)return "—"; const d=new Date(dob); if(Number.isNaN(d.getTime()))return "—"; let age=new Date().getFullYear()-d.getFullYear(); const m=new Date().getMonth()-d.getMonth(); if(m<0||(m===0&&new Date().getDate()<d.getDate()))age--; return String(age); }
-function dateLabel(value?:string|null) { return value ? new Date(value).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) : "—"; }
-function dateTimeLabel(value?:string|null) { return value ? new Date(value).toLocaleString(undefined,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "—"; }
+function dateLabel(value?:string|null) { return value ? new Date(value).toLocaleDateString("en-NG",{day:"numeric",month:"short",year:"numeric",timeZone:"Africa/Lagos"}) : "—"; }
+function dateTimeLabel(value?:string|null) { return value ? new Date(value).toLocaleString("en-NG",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZone:"Africa/Lagos"}) : "—"; }
 function Status({value}:{value:string}) {
   const label=value.replaceAll("_"," ");
   const tone=["active","confirmed","checked_in","completed","reviewed","signed"].includes(value)?"pill-green":["pending","scheduled","draft","uploaded"].includes(value)?"pill-amber":"pill-blue";
