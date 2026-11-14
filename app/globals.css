@@ -207,3 +207,10 @@
 .growth-chart-head strong{font-size:10px;color:#36536c}
 .growth-chart svg{width:100%;height:140px;display:block;margin:5px 0}
 .notice{grid-column:1/-1;border:1px solid #f5d48b;background:#fffbeb;color:#8a5a13;border-radius:8px;padding:10px 12px;font-size:10px;line-height:1.5}
+
+
+.timeline-row{display:flex;align-items:flex-start;gap:10px;padding:10px 2px;border-bottom:1px solid #f0f3f6}
+.timeline-dot{width:8px;height:8px;border-radius:50%;background:#3b82c4;margin-top:4px;flex:none;box-shadow:0 0 0 4px #edf5fc}
+.timeline-row>div{display:grid;gap:4px;min-width:0}
+.timeline-row strong{font-size:10px;color:#3b5367;font-weight:700}
+.timeline-row small{font-size:9px;color:#8a9aa8}
