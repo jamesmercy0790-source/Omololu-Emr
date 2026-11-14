@@ -214,3 +214,10 @@
 .timeline-row>div{display:grid;gap:4px;min-width:0}
 .timeline-row strong{font-size:10px;color:#3b5367;font-weight:700}
 .timeline-row small{font-size:9px;color:#8a9aa8}
+
+
+.diagnosis-suggestions{display:grid;gap:4px;border:1px solid #e4edf5;border-radius:8px;padding:6px;background:#fbfdff;max-height:180px;overflow:auto}
+.diagnosis-suggestions button{display:grid;gap:3px;text-align:left;border:0;border-radius:6px;padding:8px;background:transparent;color:#38536b;cursor:pointer}
+.diagnosis-suggestions button:hover{background:#eef6ff}
+.diagnosis-suggestions strong{font-size:10px}
+.diagnosis-suggestions small{font-size:9px;color:#8394a3}
