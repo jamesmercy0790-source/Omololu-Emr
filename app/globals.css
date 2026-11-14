@@ -221,3 +221,15 @@
 .diagnosis-suggestions button:hover{background:#eef6ff}
 .diagnosis-suggestions strong{font-size:10px}
 .diagnosis-suggestions small{font-size:9px;color:#8394a3}
+
+
+.day-calendar{padding:8px 18px 18px}
+.time-slot{display:grid;grid-template-columns:64px minmax(0,1fr);min-height:58px;border-bottom:1px solid #edf2f6}
+.slot-time{padding:15px 8px 8px 0;color:#8495a4;font-size:10px;font-weight:700}
+.slot-content{padding:7px 0;min-width:0}
+.appointment-block{display:flex;justify-content:space-between;align-items:center;gap:12px;border:1px solid #d9e9f7;border-left:3px solid #3c83c5;background:#f4f9fe;border-radius:8px;padding:9px 11px;margin-bottom:6px}
+.appointment-block>div:first-child{display:grid;gap:4px;min-width:0}
+.appointment-block strong{font-size:10px;color:#2c4b64}
+.appointment-block small{font-size:9px;color:#7890a2}
+.appointment-block-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:760px){.day-calendar{padding:6px 12px 14px}.time-slot{grid-template-columns:48px minmax(0,1fr)}.appointment-block{align-items:flex-start;flex-direction:column}.appointment-block-actions{width:100%}}
