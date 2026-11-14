@@ -23,14 +23,26 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
   const isLogin = request.nextUrl.pathname.startsWith("/login");
-  if (!data?.claims && !isLogin) {
-    const target = request.nextUrl.clone();
-    target.pathname = "/login";
-    target.search = "";
-    return NextResponse.redirect(target);
+
+  if (!claims) {
+    if (isLogin) return response;
+    return NextResponse.redirect(new URL("/login", request.url));
   }
-  if (data?.claims && isLogin) return NextResponse.redirect(new URL("/", request.url));
+
+  const { data: staff } = await supabase
+    .from("staff_profiles")
+    .select("id,is_active")
+    .eq("auth_user_id", String(claims.sub))
+    .maybeSingle();
+
+  if (!staff?.is_active) {
+    if (isLogin) return response;
+    return NextResponse.redirect(new URL("/login?unauthorized=1", request.url));
+  }
+
+  if (isLogin) return NextResponse.redirect(new URL("/", request.url));
   return response;
 }
 
