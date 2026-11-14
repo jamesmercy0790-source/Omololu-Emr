@@ -20,7 +20,6 @@ export default function LoginPage() {
     // Read redirect flags after hydration; these values are browser-only URL state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSetupMissing(new URLSearchParams(window.location.search).get("setup") === "missing");
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setUnauthorized(new URLSearchParams(window.location.search).get("unauthorized") === "1");
   }, []);
   const [email, setEmail] = useState("");
