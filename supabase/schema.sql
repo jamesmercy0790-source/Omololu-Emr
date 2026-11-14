@@ -670,3 +670,7 @@ create policy doctor_delete_medication_catalog
   on public.medication_catalog
   for delete to authenticated
   using ((select private.is_active_staff(array['doctor']::public.staff_role[])));
+
+
+-- Index the medication catalogue author foreign key.
+create index if not exists medication_catalog_created_by_idx on public.medication_catalog (created_by);
