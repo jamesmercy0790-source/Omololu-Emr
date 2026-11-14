@@ -128,7 +128,6 @@ export default function HealthDesk() {
   },[router]);
 
   useEffect(()=>{refreshAppointments().catch(()=>{});},[refreshAppointments]);
-  useEffect(()=>{refreshStaff().catch(()=>{});},[refreshStaff]);
   useEffect(()=>{if(active==="Settings"){api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}));if(staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(()=>{});}},[active,staff]);
 
   const loadPatientRecords=useCallback(async(patient:Patient)=>{
@@ -281,7 +280,7 @@ export default function HealthDesk() {
   return <div className="app-shell">
     <aside className={"sidebar "+(mobileOpen?"open":"")}>
       <div className="brand"><div className="brand-mark">OH</div><div><div className="brand-name">Omololu Health Desk</div><div className="brand-sub">Clinical workspace</div></div></div>
-      {["WORKSPACE","CLINICAL","MANAGEMENT"].map(group=><div key={group}><div className="nav-label">{group}</div><div className="nav-list">{nav.filter(n=>n.group===group).map(item=>{const Icon=item.icon;return <button key={item.key} className={"nav-item "+(active===item.key?"active":"")} onClick={()=>{setActive(item.key);setMobileOpen(false);setSelectedPatient(null);}}><Icon size={16}/><span>{item.label}</span></button>;})}</div></div>)}
+      {["WORKSPACE","CLINICAL","MANAGEMENT"].map(group=><div key={group}><div className="nav-label">{group}</div><div className="nav-list">{nav.filter(n=>n.group===group).map(item=>{const Icon=item.icon;return <button key={item.key} className={"nav-item "+(active===item.key?"active":"")} onClick={()=>{setActive(item.key);if(item.key==="Staff & Access")refreshStaff().catch(()=>notify("Unable to load staff accounts."));setMobileOpen(false);setSelectedPatient(null);}}><Icon size={16}/><span>{item.label}</span></button>;})}</div></div>)}
       <div className="sidebar-bottom"><div className="security-note"><strong><ShieldCheck size={14}/> Private workspace</strong><p>Clinical records are available only to active, authorized hospital staff.</p></div><div className="profile-mini"><div className="avatar">{initials(staff?.full_name||"Doctor")}</div><div><div className="profile-name">{staff?.full_name||"Loading staff…"}</div><div className="profile-role">{staff?.role?.replaceAll("_"," ")||"Staff"}</div></div><button className="icon-btn" style={{marginLeft:"auto",background:"transparent",border:0,color:"#9fb4bd"}} aria-label="Sign out" onClick={signOut}><LogOut size={15}/></button></div></div>
     </aside>
 
