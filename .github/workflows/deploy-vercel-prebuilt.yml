@@ -1,0 +1,114 @@
+name: Deploy Omololu Health Desk (prebuilt)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omololu-health-desk-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build, verify and deploy
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      VERCEL_ORG_ID: team_e5UXWCFs7DGrSwvTJNz7E8G8
+      VERCEL_PROJECT_ID: prj_E3J5l8Ve5id0yUF4zmVUaGKTaCvB
+      VERCEL_CLI_VERSION: 65.11.0
+    steps:
+      - name: Check out the production branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check application
+        run: npm run typecheck
+
+      - name: Lint application
+        run: npm run lint
+
+      - name: Install pinned Vercel CLI
+        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
+
+      - name: Link the exact Vercel project
+        run: |
+          mkdir -p .vercel
+          printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
+
+      - name: Pull production environment
+        run: vercel pull --yes --environment=production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build locally with production environment
+        run: vercel build --prod
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy the prebuilt output without assigning the domain
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(vercel deploy --prebuilt --prod --skip-domain --yes 2>&1 | tee /dev/stderr)"
+          url="$(printf '%s\n' "$output" | grep -Eo 'https://[[:alnum:].-]+\.vercel\.app' | tail -n 1)"
+          if [[ -z "$url" ]]; then
+            echo "Could not determine the staged Vercel deployment URL."
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Staged deployment: $url"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Smoke-test staged production deployment
+        env:
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-connrefused \
+            "$DEPLOYMENT_URL/api/health" --output /tmp/health.json
+          node -e '
+            const fs = require("node:fs");
+            const health = JSON.parse(fs.readFileSync("/tmp/health.json", "utf8"));
+            if (health.ok !== true) {
+              console.error("EMR health check is not ready:", health);
+              process.exit(1);
+            }
+            console.log("EMR health check passed:", health);
+          '
+
+      - name: Promote the tested deployment to production
+        run: vercel promote "${{ steps.deploy.outputs.url }}" --yes
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+
+      - name: Verify the production EMR domain
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-connrefused \
+            "https://emr.omololuhospital.com/api/health" --output /tmp/production-health.json
+          node -e '
+            const fs = require("node:fs");
+            const health = JSON.parse(fs.readFileSync("/tmp/production-health.json", "utf8"));
+            if (health.ok !== true) {
+              console.error("Production EMR health check failed:", health);
+              process.exit(1);
+            }
+            console.log("Production EMR is healthy:", health);
+          '
