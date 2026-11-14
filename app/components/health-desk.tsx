@@ -112,7 +112,7 @@ export default function HealthDesk() {
   const [calendarMode,setCalendarMode]=useState<"day"|"week">("day");
 
   const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3500);};
-  const setValue=(key:string,value:string)=>setForm(current=>({...current,[key]:value}));
+  const setValue=(key:string,value:string)=>{if(key==="diagnosis_name")setDiagnosisSuggestions([]);setForm(current=>({...current,[key]:value}));};
   const refreshPatients=useCallback(async()=>{const r=await api("/api/patients?limit=200");setPatients(r.patients??[]);},[]);
   const refreshAppointments=useCallback(async()=>{const start=new Date(appointmentDate+"T00:00:00");const end=new Date(start);end.setDate(end.getDate()+(calendarMode==="week"?7:1));const r=await api("/api/appointments?from="+encodeURIComponent(start.toISOString())+"&to="+encodeURIComponent(end.toISOString()));setAppointments(r.appointments??[]);},[appointmentDate,calendarMode]);
   const refreshOverview=useCallback(async()=>{const r=await api("/api/overview");setCounts(r.counts);},[]);
@@ -131,7 +131,7 @@ export default function HealthDesk() {
   useEffect(()=>{refreshStaff().catch(()=>{});},[refreshStaff]);
   useEffect(()=>{if(modal==="diagnosis"&&(form.diagnosis_name||"").trim().length>1){let active=true;api("/api/diagnoses?q="+encodeURIComponent(form.diagnosis_name)).then(r=>{if(active)setDiagnosisSuggestions(r.diagnoses??[]);}).catch(()=>{});return()=>{active=false;};}},[modal,form.diagnosis_name]);
   useEffect(()=>{if(tab==="Consultations"&&staff&&["doctor","nurse"].includes(staff.role)){api("/api/note-templates").then(r=>setNoteTemplates(r.templates??[])).catch(()=>{});}},[tab,staff]);
-  useEffect(()=>{if(tab==="Questionnaires"&&staff&&["doctor","nurse"].includes(staff.role)){api("/api/questionnaires").then(r=>setQuestionnaires(r.questionnaires??[])).catch(()=>{});}},[tab,staff?.role]);
+  useEffect(()=>{if(tab==="Questionnaires"&&staff&&["doctor","nurse"].includes(staff.role)){api("/api/questionnaires").then(r=>setQuestionnaires(r.questionnaires??[])).catch(()=>{});}},[tab,staff]);
   useEffect(()=>{if(active==="Settings"){api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}));if(staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(()=>{});}},[active,staff]);
 
   const loadPatientRecords=useCallback(async(patient:Patient)=>{
