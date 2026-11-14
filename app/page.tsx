@@ -22,7 +22,7 @@ const appointments: { time: string; name: string; type: string; doctor: string; 
 const navGroups = [
   { label: "WORKSPACE", items: [
     { key: "Overview", icon: LayoutDashboard },
-    { key: "Patients", icon: Users, count: "248" },
+    { key: "Patients", icon: Users },
     { key: "Appointments", icon: CalendarDays, count: "6" },
   ]},
   { label: "CLINICAL", items: [
