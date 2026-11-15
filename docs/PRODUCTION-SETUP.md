@@ -51,9 +51,23 @@ The medical-record email endpoint only allows sending to the email address store
 
 ## Cloudflare R2 private storage
 
-The bucket `omololu-health-desk-files` must remain private. Patient documents, laboratory reports and doctor profile photos are uploaded through authenticated Next.js server routes; the browser does not upload directly to the R2 hostname, so bucket CORS is not required for these workflows.
+The bucket `omololu-health-desk-files` must remain private. Patient documents and laboratory reports use short-lived signed upload URLs; the browser sends the file directly to R2 so the 15 MB limit is preserved. The server verifies the uploaded object's size, MIME type and file signature before saving its database record. Doctor profile photos are uploaded through the authenticated server route and are limited to 5 MB.
 
-The server validates the file type and signature, enforces the 15 MB patient-file limit (5 MB for profile photos), and stores objects under patient- or staff-specific keys. Reads use short-lived signed URLs. Never make the bucket public.
+**Required browser CORS policy:** In Cloudflare Dashboard, open R2 Object Storage → `omololu-health-desk-files` → Settings → CORS Policy, then add this JSON policy and save:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://emr.omololuhospital.com"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["*"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+The application attempts to apply this policy automatically when R2 credentials have bucket-configuration permission. If the existing credentials are object-scoped, apply the policy once in the dashboard. Do not upgrade the application's everyday object-storage credentials to account-wide administrator permissions just to configure CORS. Never make the bucket public.
 
 ## Database and security
 
