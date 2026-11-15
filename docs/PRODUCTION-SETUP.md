@@ -49,11 +49,11 @@ Add these Vercel Production variables after obtaining the SMTP details from the 
 
 The medical-record email endpoint only allows sending to the email address stored on that patient's profile. It attaches a generated PDF and records the action in the audit log. Do not send patient records to an unverified or unrelated recipient.
 
-## Cloudflare R2 bucket CORS
+## Cloudflare R2 private storage
 
-The bucket must remain private. Configure bucket CORS so the browser can send a short-lived, signed upload directly to R2.
+The bucket `omololu-health-desk-files` must remain private. Patient documents and laboratory reports use short-lived signed upload URLs; the browser sends the file directly to R2 so the 15 MB limit is preserved. The server verifies the uploaded object's size, MIME type and file signature before saving its database record. Doctor profile photos are uploaded through the authenticated server route and are limited to 5 MB.
 
-Use this policy in the `omololu-health-desk-files` bucket:
+**Required browser CORS policy:** In Cloudflare Dashboard, open R2 Object Storage → `omololu-health-desk-files` → Settings → CORS Policy, then add this JSON policy and save:
 
 ```json
 [
@@ -67,7 +67,7 @@ Use this policy in the `omololu-health-desk-files` bucket:
 ]
 ```
 
-The EMR accepts PDF, PNG and JPEG files up to 15 MB. The server verifies the uploaded object size, MIME type and file signature before saving its metadata. File objects are stored under patient-specific keys. Reads use short-lived signed URLs; do not make the bucket public.
+The application attempts to apply this policy automatically when R2 credentials have bucket-configuration permission. If the existing credentials are object-scoped, apply the policy once in the dashboard. Do not upgrade the application's everyday object-storage credentials to account-wide administrator permissions just to configure CORS. Never make the bucket public.
 
 ## Database and security
 

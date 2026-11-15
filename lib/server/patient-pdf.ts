@@ -78,8 +78,10 @@ export async function createPatientPdf(
     lines.forEach(line => doc.text(line, { indent: 8, lineGap: 2 }));
   };
 
-  doc.fillColor(blue).font("Helvetica-Bold").fontSize(20).text("OMOLOLU HOSPITAL");
-  doc.fillColor(muted).font("Helvetica").fontSize(9).text("CONFIDENTIAL ELECTRONIC MEDICAL RECORD");
+  const letterheadTop = doc.y;
+  doc.fillColor(blue).font("Helvetica-Bold").fontSize(20).text("OMOLOLU HOSPITAL", 48, letterheadTop, { width: 499, align: "center" });
+  doc.fillColor(muted).font("Helvetica").fontSize(9).text("HEALTH DESK · CONFIDENTIAL ELECTRONIC MEDICAL RECORD", 48, doc.y + 3, { width: 499, align: "center" });
+  doc.moveDown(1.2);
   doc.moveDown(0.8).fillColor("#182F42").font("Helvetica-Bold").fontSize(15).text(patient.full_name);
   doc.fillColor(muted).font("Helvetica").fontSize(9)
     .text("Patient card: " + patient.card_number + "     Generated: " + new Date().toLocaleString());

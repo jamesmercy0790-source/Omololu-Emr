@@ -2,15 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createBrowserClient } from "@supabase/ssr";
 import { LockKeyhole, ShieldCheck } from "lucide-react";
-
-function getClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) throw new Error("Supabase connection settings are missing.");
-  return createBrowserClient(url, key);
-}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -32,23 +24,14 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const supabase = getClient();
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        cache: "no-store",
       });
-      if (signInError) throw new Error("The email or password is incorrect, or this account is not enabled.");
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Your session could not be verified. Please sign in again.");
-      const { data: profile, error: profileError } = await supabase
-        .from("staff_profiles")
-        .select("id,is_active")
-        .eq("auth_user_id", user.id)
-        .maybeSingle();
-      if (profileError || !profile?.is_active) {
-        await supabase.auth.signOut();
-        throw new Error("This account is not authorized for Omololu Health Desk. Contact the doctor.");
-      }
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || "Unable to sign in. Please try again.");
       router.replace("/");
       router.refresh();
     } catch (reason) {
