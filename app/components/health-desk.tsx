@@ -281,19 +281,15 @@ export default function HealthDesk() {
 
   async function uploadPatientFile(kind:"laboratory"|"document"){
     if(!selectedPatient||!file)throw new Error("Choose a file first.");
-    const payload=new FormData();
-    payload.set("kind",kind);
-    payload.set("patient_id",selectedPatient.id);
-    payload.set("file",file);
-    payload.set("test_name",form.test_name||"Laboratory report");
-    payload.set("category",form.category||"");
-    payload.set("laboratory_name",form.laboratory_name||"");
-    payload.set("result_date",form.result_date||localDateString());
-    payload.set("document_type",form.document_type||"General");
-    payload.set("description",form.description||"");
-    const response=await fetch("/api/uploads",{method:"POST",body:payload,cache:"no-store"});
-    const saved=await response.json().catch(()=>({}));
-    if(!response.ok||!saved.ok)throw new Error(saved.error||"The file could not be uploaded.");
+    const meta={kind,patient_id:selectedPatient.id,file_name:file.name,content_type:file.type,file_size_bytes:file.size,
+      test_name:form.test_name||"Laboratory report",category:form.category||"",laboratory_name:form.laboratory_name||"",result_date:form.result_date||localDateString(),
+      document_type:form.document_type||"General",description:form.description||""};
+    const upload=await api("/api/uploads","POST",meta);
+    let sent:Response;
+    try{sent=await fetch(upload.upload_url,{method:"PUT",headers:upload.required_headers,body:file});}
+    catch{throw new Error("The private storage upload could not connect. The server has prepared the bucket's secure CORS policy; retry the upload once.");}
+    if(!sent.ok)throw new Error("The file transfer to private storage failed. Please retry.");
+    const saved=await api("/api/uploads","PUT",meta.storage_key?{...meta,storage_key:meta.storage_key}:{...meta,storage_key:upload.storage_key});
     if(kind==="laboratory")setLabs(v=>[saved.result,...v]);else setDocuments(v=>[saved.document,...v]);
     setFile(null);
   }
