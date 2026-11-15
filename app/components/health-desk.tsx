@@ -289,7 +289,7 @@ export default function HealthDesk() {
     try{sent=await fetch(upload.upload_url,{method:"PUT",headers:upload.required_headers,body:file});}
     catch{throw new Error("The private storage upload could not connect. The server has prepared the bucket's secure CORS policy; retry the upload once.");}
     if(!sent.ok)throw new Error("The file transfer to private storage failed. Please retry.");
-    const saved=await api("/api/uploads","PUT",meta.storage_key?{...meta,storage_key:meta.storage_key}:{...meta,storage_key:upload.storage_key});
+    const saved=await api("/api/uploads","PUT",{...meta,storage_key:upload.storage_key});
     if(kind==="laboratory")setLabs(v=>[saved.result,...v]);else setDocuments(v=>[saved.document,...v]);
     setFile(null);
   }
