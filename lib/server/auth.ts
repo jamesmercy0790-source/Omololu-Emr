@@ -22,6 +22,43 @@ export async function getStaffContext(): Promise<StaffContext | null> {
     .maybeSingle();
 
   if (error || !staff) return null;
+
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const sessionId = claimsData?.claims?.session_id;
+  if (typeof sessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) return null;
+
+  const admin = createSupabaseAdminClient();
+  const now = Date.now();
+  const idleLimit = staff.role === "doctor" ? 30 : 20;
+  const absoluteLimit = staff.role === "doctor" ? 12 : 8;
+  const { data: session } = await admin.from("staff_sessions")
+    .select("session_id,started_at,last_seen_at")
+    .eq("session_id", sessionId)
+    .eq("auth_user_id", user.id)
+    .maybeSingle();
+
+  if (session) {
+    const idleMs = now - new Date(session.last_seen_at).getTime();
+    const ageMs = now - new Date(session.started_at).getTime();
+    if (!Number.isFinite(idleMs) || !Number.isFinite(ageMs) || idleMs > idleLimit * 60_000 || ageMs > absoluteLimit * 60 * 60_000) {
+      await admin.from("staff_sessions").delete().eq("session_id", sessionId);
+      await supabase.auth.signOut();
+      return null;
+    }
+    await admin.from("staff_sessions").update({ last_seen_at: new Date(now).toISOString() }).eq("session_id", sessionId);
+  } else {
+    const { error: sessionError } = await admin.from("staff_sessions").insert({
+      session_id: sessionId,
+      auth_user_id: user.id,
+      staff_id: staff.id,
+      started_at: new Date(now).toISOString(),
+      last_seen_at: new Date(now).toISOString(),
+    });
+    if (sessionError) {
+      const { data: concurrentSession } = await admin.from("staff_sessions").select("session_id").eq("session_id", sessionId).maybeSingle();
+      if (!concurrentSession) return null;
+    }
+  }
   return { supabase, user: { id: user.id, email: user.email }, staff };
 }
 
