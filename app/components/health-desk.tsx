@@ -228,7 +228,7 @@ export default function HealthDesk() {
     setEncounters(value(0,"encounters"));setVitals(value(1,"vitals"));setAllergies(value(2,"allergies"));setConditions(value(3,"conditions"));
     setPatientPrescriptions(value(4,"prescriptions"));setLabs(value(5,"results"));setDocuments(value(6,"documents"));setFamilyHistory(value(7,"history"));setQuestionnaireResponses(value(8,"responses"));
   },[]);
-  loadPatientRecordsRef.current=loadPatientRecords;
+  useEffect(()=>{loadPatientRecordsRef.current=loadPatientRecords;},[loadPatientRecords]);
 
   function selectTab(next:TabName){
     setTab(next);
