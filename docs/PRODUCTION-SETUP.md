@@ -49,25 +49,11 @@ Add these Vercel Production variables after obtaining the SMTP details from the 
 
 The medical-record email endpoint only allows sending to the email address stored on that patient's profile. It attaches a generated PDF and records the action in the audit log. Do not send patient records to an unverified or unrelated recipient.
 
-## Cloudflare R2 bucket CORS
+## Cloudflare R2 private storage
 
-The bucket must remain private. Configure bucket CORS so the browser can send a short-lived, signed upload directly to R2.
+The bucket `omololu-health-desk-files` must remain private. Patient documents, laboratory reports and doctor profile photos are uploaded through authenticated Next.js server routes; the browser does not upload directly to the R2 hostname, so bucket CORS is not required for these workflows.
 
-Use this policy in the `omololu-health-desk-files` bucket:
-
-```json
-[
-  {
-    "AllowedOrigins": ["https://emr.omololuhospital.com"],
-    "AllowedMethods": ["PUT", "GET", "HEAD"],
-    "AllowedHeaders": ["*"],
-    "ExposeHeaders": ["ETag"],
-    "MaxAgeSeconds": 3600
-  }
-]
-```
-
-The EMR accepts PDF, PNG and JPEG files up to 15 MB. The server verifies the uploaded object size, MIME type and file signature before saving its metadata. File objects are stored under patient-specific keys. Reads use short-lived signed URLs; do not make the bucket public.
+The server validates the file type and signature, enforces the 15 MB patient-file limit (5 MB for profile photos), and stores objects under patient- or staff-specific keys. Reads use short-lived signed URLs. Never make the bucket public.
 
 ## Database and security
 
