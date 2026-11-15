@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
         ExposeHeaders: ["ETag"],
         MaxAgeSeconds: 3600,
       }] },
-    }));
+    })).catch(() => undefined);
     const uploadUrl = await getSignedUrl(client, new PutObjectCommand({
       Bucket: bucket, Key: key, ContentType: contentType, ContentLength: size,
     }), { expiresIn: 300 });
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       required_headers: { "Content-Type": contentType }, expires_in: 300,
     }, { headers: noStore });
   } catch {
-    return jsonError("Private storage could not prepare the upload. Verify the R2 bucket credentials include permission to manage bucket CORS and upload objects.", 502);
+    return jsonError("Private storage could not prepare the upload. Verify the R2 credentials and bucket configuration.", 502);
   }
 }
 
