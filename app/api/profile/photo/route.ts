@@ -8,6 +8,12 @@ import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const maxBytes = 5 * 1024 * 1024;
+function detectImage(bytes: Uint8Array): { type: string; ext: string } | null {
+  if(bytes.length>=8&&[137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v))return {type:"image/png",ext:"png"};
+  if(bytes.length>=3&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return {type:"image/jpeg",ext:"jpg"};
+  if(bytes.length>=12&&new TextDecoder().decode(bytes.slice(0,4))==="RIFF"&&new TextDecoder().decode(bytes.slice(8,12))==="WEBP")return {type:"image/webp",ext:"webp"};
+  return null;
+}
 
 export async function GET() {
   const staff = await getStaffContext();
@@ -27,19 +33,15 @@ export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null);
   const file = form?.get("photo");
   if (!(file instanceof File)) return jsonError("Choose a profile photo.");
-  if (!["image/jpeg", "image/png"].includes(file.type) || file.size < 1 || file.size > maxBytes) {
-    return jsonError("Choose a JPEG or PNG image up to 5 MB.");
-  }
+  if (file.size < 1 || file.size > maxBytes) return jsonError("Choose an image up to 5 MB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const valid = file.type === "image/png"
-    ? bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v)
-    : bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-  if (!valid) return jsonError("The selected image is invalid.");
+  const detected = detectImage(bytes);
+  if (!detected) return jsonError("This image format is not supported. Choose a real JPEG, PNG or WebP image.");
   const bucket = getR2BucketName();
   const client = getR2Client();
-  const key = `staff/${staff.staff.id}/profile/${crypto.randomUUID()}.${file.type === "image/png" ? "png" : "jpg"}`;
+  const key = `staff/${staff.staff.id}/profile/${crypto.randomUUID()}.${detected.ext}`;
   try {
-    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: file.type, ContentLength: bytes.byteLength }));
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: bytes, ContentType: detected.type, ContentLength: bytes.byteLength }));
     const admin = createSupabaseAdminClient();
     const { data: previous } = await admin.from("staff_profiles").select("profile_photo_key").eq("id", staff.staff.id).maybeSingle();
     const { error } = await admin.from("staff_profiles").update({ profile_photo_key: key }).eq("id", staff.staff.id);
