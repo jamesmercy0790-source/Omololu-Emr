@@ -198,12 +198,25 @@ export default function HealthDesk() {
     let cancelled=false;
     Promise.all([api("/api/me"),api("/api/patients?limit=200"),api("/api/overview"),api("/api/appointments"),api("/api/prescriptions")])
       .then(([me,p,summary,a,rx])=>{if(cancelled)return;setStaff(me.staff);setPatients(p.patients??[]);setCounts(summary.counts);setAppointments(a.appointments??[]);setPrescriptions(rx.prescriptions??[]);
-        try { const saved=JSON.parse(localStorage.getItem("omololu-open-patient-tabs")||"{}") as {ids?:string[];selectedId?:string}; const restored=(saved.ids||[]).map(id=>(p.patients??[]).find((patient:Patient)=>patient.id===id)).filter(Boolean).slice(-5) as Patient[]; setOpenPatients(restored); const chosen=restored.find(patient=>patient.id===saved.selectedId)||restored[restored.length-1]||null; if(chosen){setSelectedPatient(chosen);setActive("Patients");void loadPatientRecordsRef.current(chosen);} } catch {} patientTabsReady.current=true;})
+        try {
+          const saved=JSON.parse(localStorage.getItem("omololu-open-patient-tabs")||"{}") as {ids?:string[];selectedId?:string};
+          const savedSection=localStorage.getItem("omololu-active-section");
+          const validSections=["Overview","Patients","Appointments","Laboratory","Medical Records","Prescriptions","Staff & Access","Settings"];
+          const restored=(saved.ids||[]).map(id=>(p.patients??[]).find((patient:Patient)=>patient.id===id)).filter(Boolean).slice(-5) as Patient[];
+          setOpenPatients(restored);
+          if(savedSection==="Patients"&&saved.selectedId){
+            const chosen=restored.find(patient=>patient.id===saved.selectedId)||null;
+            if(chosen){setSelectedPatient(chosen);setActive("Patients");void loadPatientRecordsRef.current(chosen);}
+            else setActive("Patients");
+          } else if(savedSection&&validSections.includes(savedSection)){setSelectedPatient(null);setActive(savedSection);}
+        } catch {}
+        patientTabsReady.current=true;})
       .catch(error=>{if(!cancelled){notify(error.message);if(error.message.toLowerCase().includes("authentication"))router.replace("/login");}});
     return()=>{cancelled=true;};
   },[router]);
 
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-open-patient-tabs",JSON.stringify({ids:openPatients.map(p=>p.id),selectedId:selectedPatient?.id??null}));}},[openPatients,selectedPatient]);
+  useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-active-section",active);}},[active]);
   useEffect(()=>{if(active==="Settings"){api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}));if(staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(()=>{});}},[active,staff]);
   useEffect(()=>{if(staff?.role==="doctor"){api("/api/profile/photo").then(r=>setProfilePhotoUrl(r.url??null)).catch(()=>setProfilePhotoUrl(null));api("/api/hospital/logo").then(r=>setHospitalLogoUrl(r.url??null)).catch(()=>setHospitalLogoUrl(null));}},[staff?.id,staff?.role]);
   async function uploadHospitalLogo(selected:File|null){
