@@ -44,8 +44,14 @@ export async function POST(request: NextRequest) {
     const { data: previous } = await admin.from("staff_profiles").select("profile_photo_key").eq("id", staff.staff.id).maybeSingle();
     const { error } = await admin.from("staff_profiles").update({ profile_photo_key: key }).eq("id", staff.staff.id);
     if (error) throw new Error("Profile photo could not be saved.");
+    try {
+      await writeAudit({ actorStaffId: staff.staff.id, action: "staff.profile_photo_updated", entityType: "staff_profile", entityId: staff.staff.id });
+    } catch {
+      await admin.from("staff_profiles").update({ profile_photo_key: previous?.profile_photo_key ?? null }).eq("id", staff.staff.id);
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(() => undefined);
+      return jsonError("The audit record could not be saved, so the profile photo change was rolled back.", 500);
+    }
     if (previous?.profile_photo_key) await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: previous.profile_photo_key })).catch(() => undefined);
-    await writeAudit({ actorStaffId: staff.staff.id, action: "staff.profile_photo_updated", entityType: "staff_profile", entityId: staff.staff.id });
     const url = await getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 900 });
     return Response.json({ ok: true, url }, { headers: { "Cache-Control": "no-store" } });
   } catch {
