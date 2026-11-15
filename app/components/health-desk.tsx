@@ -149,6 +149,7 @@ export default function HealthDesk() {
   const [hospitalLogoUrl,setHospitalLogoUrl]=useState<string|null>(null);
   const [hospitalLogoBusy,setHospitalLogoBusy]=useState(false);
   const patientTabsReady=useRef(false);
+  const loadPatientRecordsRef=useRef<(patient:Patient)=>Promise<void>>(async()=>{});
   const [patients,setPatients]=useState<Patient[]>([]);
   const [appointments,setAppointments]=useState<Appointment[]>([]);
   const [prescriptions,setPrescriptions]=useState<RecordItem[]>([]);
@@ -197,10 +198,10 @@ export default function HealthDesk() {
     let cancelled=false;
     Promise.all([api("/api/me"),api("/api/patients?limit=200"),api("/api/overview"),api("/api/appointments"),api("/api/prescriptions")])
       .then(([me,p,summary,a,rx])=>{if(cancelled)return;setStaff(me.staff);setPatients(p.patients??[]);setCounts(summary.counts);setAppointments(a.appointments??[]);setPrescriptions(rx.prescriptions??[]);
-        try { const saved=JSON.parse(localStorage.getItem("omololu-open-patient-tabs")||"{}") as {ids?:string[];selectedId?:string}; const restored=(saved.ids||[]).map(id=>(p.patients??[]).find((patient:Patient)=>patient.id===id)).filter(Boolean).slice(-5) as Patient[]; setOpenPatients(restored); const chosen=restored.find(patient=>patient.id===saved.selectedId)||restored[restored.length-1]||null; if(chosen){setSelectedPatient(chosen);setActive("Patients");void loadPatientRecords(chosen);} } catch {} patientTabsReady.current=true;})
+        try { const saved=JSON.parse(localStorage.getItem("omololu-open-patient-tabs")||"{}") as {ids?:string[];selectedId?:string}; const restored=(saved.ids||[]).map(id=>(p.patients??[]).find((patient:Patient)=>patient.id===id)).filter(Boolean).slice(-5) as Patient[]; setOpenPatients(restored); const chosen=restored.find(patient=>patient.id===saved.selectedId)||restored[restored.length-1]||null; if(chosen){setSelectedPatient(chosen);setActive("Patients");void loadPatientRecordsRef.current(chosen);} } catch {} patientTabsReady.current=true;})
       .catch(error=>{if(!cancelled){notify(error.message);if(error.message.toLowerCase().includes("authentication"))router.replace("/login");}});
     return()=>{cancelled=true;};
-  },[router,loadPatientRecords]);
+  },[router]);
 
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-open-patient-tabs",JSON.stringify({ids:openPatients.map(p=>p.id),selectedId:selectedPatient?.id??null}));}},[openPatients,selectedPatient]);
   useEffect(()=>{if(active==="Settings"){api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}));if(staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(()=>{});}},[active,staff]);
@@ -227,6 +228,7 @@ export default function HealthDesk() {
     setEncounters(value(0,"encounters"));setVitals(value(1,"vitals"));setAllergies(value(2,"allergies"));setConditions(value(3,"conditions"));
     setPatientPrescriptions(value(4,"prescriptions"));setLabs(value(5,"results"));setDocuments(value(6,"documents"));setFamilyHistory(value(7,"history"));setQuestionnaireResponses(value(8,"responses"));
   },[]);
+  loadPatientRecordsRef.current=loadPatientRecords;
 
   function selectTab(next:TabName){
     setTab(next);
