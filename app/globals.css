@@ -255,3 +255,5 @@
 .rich-note-bullet{display:flex;gap:6px;margin:2px 0;padding-left:3px}
 .rich-note-bullet>span{color:#2d78bd}
 .rich-note-spacer{height:4px}
+
+.search-go{border:0;border-left:1px solid #e3eaf1;background:#f8fbff;color:#2563eb;padding:0 11px;height:100%;font-size:10px;font-weight:800;cursor:pointer}.search-go:disabled{opacity:.4;cursor:not-allowed}.search-box{overflow:hidden}.search-box input{min-width:0;flex:1}
