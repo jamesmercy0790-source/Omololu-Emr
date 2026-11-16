@@ -61,6 +61,7 @@ export async function createPrescriptionPdf(
   const letterheadTop = doc.y;
   doc.fillColor("#174E7A").font("Helvetica-Bold").fontSize(22).text("OMOLOLU HOSPITAL", 52, letterheadTop, { width: 491, align: "center" });
   doc.fillColor("#5B6B78").font("Helvetica").fontSize(9).text("HEALTH DESK · MEDICAL PRESCRIPTION", 52, doc.y + 3, { width: 491, align: "center" });
+  doc.fillColor("#174E7A").font("Helvetica").fontSize(8).text("Contact: info@omololuhospital.com", 52, doc.y + 3, { width: 491, align: "center", link: "mailto:info@omololuhospital.com" });
   doc.moveDown(1.2);
   doc.moveDown(1).fillColor("#243746").font("Helvetica-Bold").fontSize(15).text(patient.full_name);
   doc.font("Helvetica").fontSize(9).fillColor("#5B6B78")

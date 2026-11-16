@@ -12,9 +12,8 @@ export async function POST(request: NextRequest) {
   if (!staff) return jsonError("Authentication required.", 401);
   if (!["doctor", "records_staff", "nurse"].includes(staff.staff.role)) return jsonError("You do not have permission to email medical documents.", 403);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  if (!body || typeof body.patient_id !== "string" || typeof body.recipient_email !== "string") return jsonError("Patient and recipient email are required.");
-  const recipient = body.recipient_email.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return jsonError("Enter a valid recipient email address.");
+  if (!body || typeof body.patient_id !== "string" || (body.recipient_email !== undefined && typeof body.recipient_email !== "string")) return jsonError("A patient is required.");
+  const requestedRecipient = typeof body.recipient_email === "string" ? body.recipient_email.trim().toLowerCase() : "";
   const documentType = body.document_type === "prescription" ? "prescription" : "medical_record";
   const subject = typeof body.subject === "string" ? body.subject.trim() : "";
   const message = typeof body.message === "string" ? body.message.trim() : "";
@@ -25,6 +24,8 @@ export async function POST(request: NextRequest) {
   try {
     const { data: patient, error: patientError } = await staff.supabase.from("patients").select("id,full_name,email").eq("id", body.patient_id).maybeSingle();
     if (patientError || !patient) return jsonError("Patient record not found or access denied.", 404);
+    const recipient = requestedRecipient || patient.email?.trim().toLowerCase() || "";
+    if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return jsonError("This patient has no valid email address. Add an email to the patient profile before sending.");
     if (!patient.email || patient.email.trim().toLowerCase() !== recipient) return jsonError("For privacy, the recipient must match the email address saved in this patient profile.", 403);
     let bytes: Buffer;
     let attachmentName: string;
