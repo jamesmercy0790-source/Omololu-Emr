@@ -41,10 +41,10 @@ export async function POST(request: NextRequest) {
   if (inviteError || !invitation.user) {
     if (inviteError?.message?.toLowerCase().includes("already")) {
       const { data: existingProfile } = await admin.from("staff_profiles")
-        .select("id,full_name,email,role,is_active,is_primary_doctor,created_at")
+        .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,invitation_accepted_at,deleted_at")
         .eq("email", email).maybeSingle();
-      if (!existingProfile || !existingProfile.is_active) {
-        return jsonError("This email already has an account. An active staff profile was not found, so the invitation cannot be resent.", 409);
+      if (!existingProfile || existingProfile.deleted_at || (!existingProfile.is_active && existingProfile.invitation_accepted_at)) {
+        return jsonError("This email already has an account, but it is not eligible for an invitation resend. Contact the hospital administrator.", 409);
       }
       const { data: generated, error: linkError } = await admin.auth.admin.generateLink({
         type: "magiclink",
