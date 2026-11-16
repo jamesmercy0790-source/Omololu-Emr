@@ -145,3 +145,51 @@ export async function PATCH(request: NextRequest) {
   }
   return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
+
+
+export async function DELETE(request: NextRequest) {
+  const context = await getStaffContext();
+  if (!context) return jsonError("Authentication required.", 401);
+  if (context.staff.role !== "doctor") return jsonError("Only the doctor can delete staff accounts.", 403);
+
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
+  const staffId = typeof body.staff_id === "string" ? body.staff_id : "";
+  if (!staffId) return jsonError("A staff ID is required.");
+  if (staffId === context.staff.id) return jsonError("You cannot delete your own doctor account.");
+
+  const admin = createSupabaseAdminClient();
+  const { data: target, error: targetError } = await admin.from("staff_profiles")
+    .select("id,auth_user_id,full_name,email,role,is_active,is_primary_doctor,created_by,created_at,updated_at,deleted_at")
+    .eq("id", staffId).maybeSingle();
+  if (targetError || !target) return jsonError("Staff record not found.", 404);
+  if (target.is_primary_doctor) return jsonError("The primary doctor account cannot be deleted.", 403);
+
+  try {
+    await writeAudit({
+      actorStaffId: context.staff.id,
+      action: "staff.deleted",
+      entityType: "staff_profile",
+      entityId: staffId,
+      metadata: { role: target.role, email: target.email, full_name: target.full_name },
+    });
+  } catch {
+    return jsonError("The deletion audit event could not be recorded. No staff account was deleted.", 500);
+  }
+
+  const { error: profileDeleteError } = await admin.from("staff_profiles").delete().eq("id", staffId);
+  if (profileDeleteError) return jsonError("Unable to delete the staff profile. The account was not removed.", 500);
+
+  if (target.auth_user_id) {
+    const { error: authDeleteError } = await admin.auth.admin.deleteUser(target.auth_user_id);
+    if (authDeleteError) {
+      const { error: restoreError } = await admin.from("staff_profiles").insert(target);
+      if (restoreError) {
+        return jsonError("The auth account could not be deleted and the staff profile could not be restored. Immediate administrator review is required.", 500);
+      }
+      return jsonError("The authentication account could not be deleted. The staff profile was restored; no deletion was completed.", 500);
+    }
+  }
+
+  return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+}
