@@ -11,7 +11,7 @@ export async function GET() {
   if (context.staff.role !== "doctor") return jsonError("Only the doctor can manage staff accounts.", 403);
   const { data, error } = await context.supabase
     .from("staff_profiles")
-    .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at")
+    .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at,invitation_accepted_at")
     .order("created_at", { ascending: true });
   if (error) return jsonError("Unable to retrieve staff records.", 500);
   return Response.json({ ok: true, staff: data ?? [] }, { headers: { "Cache-Control": "no-store, max-age=0" } });
