@@ -12,8 +12,8 @@ export async function POST(request: NextRequest) {
   if (!staff) return jsonError("Authentication required.", 401);
   if (!["doctor", "records_staff", "nurse"].includes(staff.staff.role)) return jsonError("You do not have permission to email medical documents.", 403);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  if (!body || typeof body.patient_id !== "string" || typeof body.recipient_email !== "string") return jsonError("Patient and recipient email are required.");
-  const requestedRecipient = body.recipient_email.trim().toLowerCase();
+  if (!body || typeof body.patient_id !== "string" || (body.recipient_email !== undefined && typeof body.recipient_email !== "string")) return jsonError("A patient is required.");
+  const requestedRecipient = typeof body.recipient_email === "string" ? body.recipient_email.trim().toLowerCase() : "";
   const documentType = body.document_type === "prescription" ? "prescription" : "medical_record";
   const subject = typeof body.subject === "string" ? body.subject.trim() : "";
   const message = typeof body.message === "string" ? body.message.trim() : "";
