@@ -7,14 +7,19 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const code = url.searchParams.get("code");
-  const requestedNext = url.searchParams.get("next") || "/";
+  const tokenHash = url.searchParams.get("token_hash");
+  const requestedNext = url.searchParams.get("next") || "/invite/accept";
   const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/";
-  if (!code) return NextResponse.redirect(new URL("/login?invite=invalid", url.origin));
+  if (!code && !tokenHash) return NextResponse.redirect(new URL("/login?invite=invalid", url.origin));
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) return NextResponse.redirect(new URL("/login?invite=failed", url.origin));
+    const result = code
+      ? await supabase.auth.exchangeCodeForSession(code)
+      : url.searchParams.get("type") === "invite"
+        ? await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: "invite" })
+        : { error: new Error("Invitation token is invalid.") };
+    if (result.error) return NextResponse.redirect(new URL("/login?invite=failed", url.origin));
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return NextResponse.redirect(new URL("/login?invite=failed", url.origin));
     return NextResponse.redirect(new URL(next, url.origin));
