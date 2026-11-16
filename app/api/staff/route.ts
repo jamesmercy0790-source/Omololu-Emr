@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
 
   const admin = createSupabaseAdminClient();
   const appBaseUrl = (process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://emr.omololuhospital.com").replace(/[/]+$/, "");
-  const redirectTo = appBaseUrl + "/auth/callback?next=%2F";
+  const redirectTo = appBaseUrl + "/auth/callback?next=%2Finvite%2Faccept";
   const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { full_name: fullName },
     redirectTo,
