@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
   if (!["records_staff","laboratory_staff","receptionist","nurse"].includes(role)) return jsonError("The selected staff role is not permitted.");
 
   const admin = createSupabaseAdminClient();
-  const appBaseUrl = (process.env.APP_BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || "https://emr.omololuhospital.com").replace(/[/]+$/, "");
+  const appBaseUrl = "https://emr.omololuhospital.com";
   const redirectTo = appBaseUrl + "/auth/callback?next=%2Finvite%2Faccept";
   const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
     data: { full_name: fullName },
