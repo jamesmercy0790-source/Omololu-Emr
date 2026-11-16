@@ -87,7 +87,8 @@ export async function POST(request: NextRequest) {
     full_name: fullName,
     email,
     role,
-    is_active: true,
+    is_active: false,
+    invitation_accepted_at: null,
     is_primary_doctor: false,
     created_by: context.staff.id,
   }).select("id,full_name,email,role,is_active,is_primary_doctor,created_at").single();
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
     return jsonError("The staff profile was created but its audit event failed; the account has been disabled pending review.", 500);
   }
 
-  return Response.json({ ok: true, staff: profile }, { status: 201, headers: { "Cache-Control": "no-store, max-age=0" } });
+  return Response.json({ ok: true, staff: profile, invitation_pending: true }, { status: 201, headers: { "Cache-Control": "no-store, max-age=0" } });
 }
 
 export async function PATCH(request: NextRequest) {
