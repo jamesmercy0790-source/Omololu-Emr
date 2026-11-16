@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     const result = code
       ? await supabase.auth.exchangeCodeForSession(code)
       : ["invite", "magiclink"].includes(url.searchParams.get("type") || "")
-        ? await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: "invite" })
+        ? await supabase.auth.verifyOtp({ token_hash: tokenHash!, type: url.searchParams.get("type") === "magiclink" ? "magiclink" : "invite" })
         : { error: new Error("Invitation token is invalid.") };
     if (result.error) return NextResponse.redirect(new URL("/login?invite=failed", url.origin));
     const { data: { user } } = await supabase.auth.getUser();
