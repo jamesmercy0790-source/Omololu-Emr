@@ -27,9 +27,10 @@ export async function proxy(request: NextRequest) {
   const isLogin = request.nextUrl.pathname.startsWith("/login");
   const isSetup = request.nextUrl.pathname.startsWith("/setup");
   const isAuthCallback = request.nextUrl.pathname.startsWith("/auth/callback");
+  const isInviteAccept = request.nextUrl.pathname.startsWith("/invite/accept");
 
   if (!claims) {
-    if (isLogin || isSetup || isAuthCallback) return response;
+    if (isLogin || isSetup || isAuthCallback || isInviteAccept) return response;
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
@@ -40,7 +41,7 @@ export async function proxy(request: NextRequest) {
     .maybeSingle();
 
   if (!staff?.is_active) {
-    if (isLogin || isSetup || isAuthCallback) return response;
+    if (isLogin || isSetup || isAuthCallback || isInviteAccept) return response;
     return NextResponse.redirect(new URL("/login?unauthorized=1", request.url));
   }
 

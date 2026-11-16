@@ -11,7 +11,7 @@ export async function GET() {
   if (context.staff.role !== "doctor") return jsonError("Only the doctor can manage staff accounts.", 403);
   const { data, error } = await context.supabase
     .from("staff_profiles")
-    .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at")
+    .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at,invitation_accepted_at")
     .order("created_at", { ascending: true });
   if (error) return jsonError("Unable to retrieve staff records.", 500);
   return Response.json({ ok: true, staff: data ?? [] }, { headers: { "Cache-Control": "no-store, max-age=0" } });
@@ -41,10 +41,10 @@ export async function POST(request: NextRequest) {
   if (inviteError || !invitation.user) {
     if (inviteError?.message?.toLowerCase().includes("already")) {
       const { data: existingProfile } = await admin.from("staff_profiles")
-        .select("id,full_name,email,role,is_active,is_primary_doctor,created_at")
+        .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,invitation_accepted_at,deleted_at")
         .eq("email", email).maybeSingle();
-      if (!existingProfile || !existingProfile.is_active) {
-        return jsonError("This email already has an account. An active staff profile was not found, so the invitation cannot be resent.", 409);
+      if (!existingProfile || existingProfile.deleted_at || (!existingProfile.is_active && existingProfile.invitation_accepted_at)) {
+        return jsonError("This email already has an account, but it is not eligible for an invitation resend. Contact the hospital administrator.", 409);
       }
       const { data: generated, error: linkError } = await admin.auth.admin.generateLink({
         type: "magiclink",
@@ -87,7 +87,8 @@ export async function POST(request: NextRequest) {
     full_name: fullName,
     email,
     role,
-    is_active: true,
+    is_active: false,
+    invitation_accepted_at: null,
     is_primary_doctor: false,
     created_by: context.staff.id,
   }).select("id,full_name,email,role,is_active,is_primary_doctor,created_at").single();
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
     return jsonError("The staff profile was created but its audit event failed; the account has been disabled pending review.", 500);
   }
 
-  return Response.json({ ok: true, staff: profile }, { status: 201, headers: { "Cache-Control": "no-store, max-age=0" } });
+  return Response.json({ ok: true, staff: profile, invitation_pending: true }, { status: 201, headers: { "Cache-Control": "no-store, max-age=0" } });
 }
 
 export async function PATCH(request: NextRequest) {

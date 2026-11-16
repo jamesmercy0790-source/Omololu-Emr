@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - "hardening/**"
+      - "fix/**"
 
 permissions:
   contents: read

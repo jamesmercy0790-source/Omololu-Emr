@@ -25,6 +25,15 @@ export default function AcceptInvitationPage() {
       const supabase = createBrowserClient(url, key);
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) throw updateError;
+      const activation = await fetch("/api/staff/accept-invitation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+      });
+      const activationResult = await activation.json().catch(() => ({}));
+      if (!activation.ok || !activationResult.ok) {
+        throw new Error(activationResult.error || "Your password was saved, but staff access could not be activated. Contact the hospital administrator.");
+      }
       router.replace("/");
       router.refresh();
     } catch (reason) {
