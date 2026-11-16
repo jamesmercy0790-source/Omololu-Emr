@@ -81,6 +81,7 @@ export async function createPatientPdf(
   const letterheadTop = doc.y;
   doc.fillColor(blue).font("Helvetica-Bold").fontSize(20).text("OMOLOLU HOSPITAL", 48, letterheadTop, { width: 499, align: "center" });
   doc.fillColor(muted).font("Helvetica").fontSize(9).text("HEALTH DESK · CONFIDENTIAL ELECTRONIC MEDICAL RECORD", 48, doc.y + 3, { width: 499, align: "center" });
+  doc.fillColor(blue).font("Helvetica").fontSize(8).text("Contact: info@omololuhospital.com", 48, doc.y + 3, { width: 499, align: "center", link: "mailto:info@omololuhospital.com" });
   doc.moveDown(1.2);
   doc.moveDown(0.8).fillColor("#182F42").font("Helvetica-Bold").fontSize(15).text(patient.full_name);
   doc.fillColor(muted).font("Helvetica").fontSize(9)
