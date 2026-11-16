@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import nodemailer from "nodemailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
@@ -38,7 +39,47 @@ export async function POST(request: NextRequest) {
     redirectTo,
   });
   if (inviteError || !invitation.user) {
-    return jsonError(inviteError?.message?.toLowerCase().includes("already") ? "This email already has an authentication account. Contact the system administrator." : "The invitation could not be sent. Check Supabase Auth email delivery settings.", 502);
+    if (inviteError?.message?.toLowerCase().includes("already")) {
+      const { data: existingProfile } = await admin.from("staff_profiles")
+        .select("id,full_name,email,role,is_active,is_primary_doctor,created_at")
+        .eq("email", email).maybeSingle();
+      if (!existingProfile || !existingProfile.is_active) {
+        return jsonError("This email already has an account. An active staff profile was not found, so the invitation cannot be resent.", 409);
+      }
+      const { data: generated, error: linkError } = await admin.auth.admin.generateLink({
+        type: "magiclink",
+        email,
+        options: { redirectTo },
+      });
+      const actionLink = generated?.properties?.action_link;
+      const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM_ADDRESS } = process.env;
+      if (linkError || !actionLink || !SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASSWORD || !EMAIL_FROM_ADDRESS) {
+        return jsonError("The staff account already exists, but a fresh invitation link could not be generated or emailed. Check the hospital email settings.", 502);
+      }
+      const port = Number(SMTP_PORT);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return jsonError("The configured SMTP port is invalid.", 503);
+      const transporter = nodemailer.createTransport({
+        host: SMTP_HOST, port, secure: port === 465,
+        auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
+        tls: { minVersion: "TLSv1.2" },
+        connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
+      });
+      await transporter.sendMail({
+        from: EMAIL_FROM_ADDRESS,
+        to: email,
+        subject: "Your Omololu Health Desk staff invitation",
+        text: "A fresh secure link has been generated for your Omololu Hospital staff account. Open this link to complete your invitation and set your password:\n\n" + actionLink + "\n\nIf you did not expect this invitation, contact the hospital.",
+      });
+      await writeAudit({
+        actorStaffId: context.staff.id,
+        action: "staff.invitation_resent",
+        entityType: "staff_profile",
+        entityId: existingProfile.id,
+        metadata: { role: existingProfile.role },
+      });
+      return Response.json({ ok: true, staff: existingProfile, resent: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+    }
+    return jsonError("The invitation could not be sent. Check Supabase Auth email delivery settings.", 502);
   }
 
   const { data: profile, error: profileError } = await admin.from("staff_profiles").insert({
