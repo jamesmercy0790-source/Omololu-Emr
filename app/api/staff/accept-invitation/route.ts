@@ -29,11 +29,13 @@ export async function POST() {
   }
 
   const acceptedAt = new Date().toISOString();
-  const { error: activateError } = await admin.from("staff_profiles")
+  const { data: activated, error: activateError } = await admin.from("staff_profiles")
     .update({ is_active: true, invitation_accepted_at: acceptedAt, deleted_at: null })
     .eq("id", staff.id)
-    .eq("is_active", false);
-  if (activateError) {
+    .eq("is_active", false)
+    .select("id")
+    .maybeSingle();
+  if (activateError || !activated) {
     return Response.json({ ok: false, error: "Your password was saved, but your staff access could not be activated. Contact the hospital administrator." }, { status: 500 });
   }
 
