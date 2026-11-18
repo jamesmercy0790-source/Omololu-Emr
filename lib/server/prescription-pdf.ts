@@ -1,5 +1,7 @@
 import "server-only";
 import PDFDocument from "pdfkit";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrescriptionRow = {
@@ -58,11 +60,22 @@ export async function createPrescriptionPdf(
     doc.on("error", reject);
   });
 
+  let favicon: Buffer | null = null;
+  try {
+    const { data: branding } = await supabase.from("hospital_branding").select("logo_storage_key").eq("id", 1).maybeSingle();
+    if (branding?.logo_storage_key) {
+      const object = await getR2Client().send(new GetObjectCommand({ Bucket: getR2BucketName(), Key: branding.logo_storage_key }));
+      if (object.Body && ["image/png","image/jpeg"].includes(object.ContentType || "")) favicon = Buffer.from(await object.Body.transformToByteArray());
+    }
+  } catch { /* The letterhead has a built-in fallback mark. */ }
   const letterheadTop = doc.y;
-  doc.fillColor("#174E7A").font("Helvetica-Bold").fontSize(22).text("OMOLOLU HOSPITAL", 52, letterheadTop, { width: 491, align: "center" });
-  doc.fillColor("#5B6B78").font("Helvetica").fontSize(9).text("HEALTH DESK · MEDICAL PRESCRIPTION", 52, doc.y + 3, { width: 491, align: "center" });
-  doc.fillColor("#174E7A").font("Helvetica").fontSize(8).text("Contact: info@omololuhospital.com", 52, doc.y + 3, { width: 491, align: "center", link: "mailto:info@omololuhospital.com" });
-  doc.moveDown(1.2);
+  if (favicon) { try { doc.image(favicon, 58, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
+  if (!favicon) { doc.roundedRect(60, letterheadTop + 3, 34, 34, 8).fill("#174E7A"); doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH", 60, letterheadTop + 14, { width: 34, align: "center" }); }
+  doc.fillColor("#174E7A").font("Times-Bold").fontSize(26).text("OMOLOLU HOSPITAL", 100, letterheadTop + 1, { width: 443, align: "center" });
+  doc.fillColor("#5B6B78").font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  MEDICAL PRESCRIPTION", 100, letterheadTop + 30, { width: 443, align: "center" });
+  doc.fillColor("#174E7A").font("Helvetica").fontSize(9).text("Contact: info@omololuhospital.com", 52, letterheadTop + 47, { width: 491, align: "center", link: "mailto:info@omololuhospital.com" });
+  doc.moveTo(52, letterheadTop + 63).lineTo(543, letterheadTop + 63).lineWidth(1.5).strokeColor("#174E7A").stroke();
+  doc.y = letterheadTop + 72;
   doc.moveDown(1).fillColor("#243746").font("Helvetica-Bold").fontSize(15).text(patient.full_name);
   doc.font("Helvetica").fontSize(9).fillColor("#5B6B78")
     .text("Patient card: " + patient.card_number + "    Date: " + new Date(prescription.created_at).toLocaleDateString());
