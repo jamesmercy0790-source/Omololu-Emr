@@ -92,7 +92,6 @@ export async function createPatientPdf(
   if (favicon) { try { doc.image(favicon, 54, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
   if (!favicon) { doc.roundedRect(56, letterheadTop + 3, 34, 34, 8).fill(blue); doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH", 56, letterheadTop + 14, { width: 34, align: "center" }); }
   doc.fillColor(blue).font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL", 96, letterheadTop + 1, { width: 445, align: "center" });
-  doc.fillColor(muted).font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  CONFIDENTIAL ELECTRONIC MEDICAL RECORD", 96, letterheadTop + 30, { width: 445, align: "center" });
   const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
   const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
   const contactLine = ["info@omololuhospital.com", hospitalPhone].filter(Boolean).join("  |  ");
