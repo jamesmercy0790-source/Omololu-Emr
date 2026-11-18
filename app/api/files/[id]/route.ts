@@ -17,7 +17,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     .select("id,patient_id,storage_key,original_file_name,content_type")
     .eq("id", id).maybeSingle();
   if (error || !record) return jsonError("File record not found or access denied.", 404);
-  const command = new GetObjectCommand({ Bucket: getR2BucketName(), Key: record.storage_key });
+  const download = request.nextUrl.searchParams.get("download") === "1";
+  const safeName = String(record.original_file_name || "patient-document").replace(/[\\r\\n"]/g, "_");
+  const command = new GetObjectCommand({ Bucket: getR2BucketName(), Key: record.storage_key, ...(download ? { ResponseContentDisposition: `attachment; filename="${safeName}"` } : { ResponseContentDisposition: `inline; filename="${safeName}"` }) });
   const url = await getSignedUrl(getR2Client(), command, { expiresIn: 60 });
   return Response.json({ ok: true, url, file_name: record.original_file_name, content_type: record.content_type, expires_in: 60 }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
