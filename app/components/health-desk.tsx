@@ -39,7 +39,7 @@ const patientTabsByRole:Record<string,TabName[]> = {
   doctor:["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"],
   nurse:["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"],
   records_staff:["Summary","Medication","Laboratory","Documents"],
-  laboratory_staff:["Summary","Laboratory","Documents"],
+  laboratory_staff:["Laboratory","Documents"],
   receptionist:["Summary"],
 };
 
@@ -330,12 +330,12 @@ export default function HealthDesk() {
       const existing=current.some(item=>item.id===patient.id);
       return existing?current.map(item=>item.id===patient.id?patient:item):[...current,patient].slice(-5);
     });
-    setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);
+    setSelectedPatient(patient);setTab(staff?.role==="laboratory_staff"?"Laboratory":"Summary");setActive("Patients");setMobileOpen(false);
     loadPatientRecords(patient).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
   }
   function selectOpenPatient(patient:Patient){
     if(staff?.role==="receptionist")return;
-    setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);
+    setSelectedPatient(patient);setTab(staff?.role==="laboratory_staff"?"Laboratory":"Summary");setActive("Patients");setMobileOpen(false);
     loadPatientRecords(patient).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
   }
   function closeOpenPatient(patientId:string){
@@ -343,7 +343,7 @@ export default function HealthDesk() {
     setOpenPatients(remaining);
     if(selectedPatient?.id===patientId){
       const replacement=remaining[remaining.length-1]??null;
-      setSelectedPatient(replacement);setTab("Summary");
+      setSelectedPatient(replacement);setTab(staff?.role==="laboratory_staff"?"Laboratory":"Summary");
       if(replacement)loadPatientRecords(replacement).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
       else {setEncounters([]);setVitals([]);setAllergies([]);setConditions([]);setPatientPrescriptions([]);setLabs([]);setDocuments([]);setFamilyHistory([]);setQuestionnaireResponses([]);}
     }
@@ -511,7 +511,7 @@ export default function HealthDesk() {
             <div className="patient-identity"><div className="avatar patient-avatar-large">{initials(selectedPatient.full_name)}</div><div className="patient-identity-copy"><div className="eyebrow">PATIENT RECORD · {selectedPatient.card_number}</div><h2>{selectedPatient.full_name}</h2><div className="patient-meta">{ageOf(selectedPatient.date_of_birth)} years <span>·</span>{selectedPatient.gender||"Gender not recorded"}<span>·</span>{selectedPatient.category} patient<span>·</span>{selectedPatient.phone||"No phone"}</div></div><div className="patient-identity-status"><Status value={selectedPatient.status}/></div></div>
             <div className="record-tabs" role="tablist" aria-label="Patient record sections">{visiblePatientTabs.map(t=><button key={t} role="tab" aria-selected={tab===t} className={"record-tab "+(tab===t?"active":"")} onClick={()=>selectTab(t)}>{t}</button>)}</div>
             {tab==="Summary"&&<div className="record-content">
-              <div className="record-section-heading"><div><h3>Patient overview</h3><p>Demographics, clinical alerts and recent measurements</p></div><div className="toolbar"><button className="btn btn-secondary" onClick={()=>openModal("allergy")}><Plus size={13}/> Add allergy</button><button className="btn btn-secondary" onClick={()=>openModal("condition")}><Plus size={13}/> Add condition</button><button className="btn btn-primary" onClick={()=>openModal("vitals")}><Plus size={14}/> Record vitals</button></div></div>
+              <div className="record-section-heading"><div><h3>Patient overview</h3><p>Demographics, clinical alerts and recent measurements</p></div><div className="toolbar">{["doctor","nurse"].includes(staff?.role||"")&&<><button className="btn btn-secondary" onClick={()=>openModal("allergy")}><Plus size={13}/> Add allergy</button><button className="btn btn-secondary" onClick={()=>openModal("condition")}><Plus size={13}/> Add condition</button><button className="btn btn-primary" onClick={()=>openModal("vitals")}><Plus size={14}/> Record vitals</button></>}</div></div>
               <div className="record-summary-grid">
                 <div className="record-info-card"><div className="record-card-title">Personal information</div><dl><div><dt>Full name</dt><dd>{selectedPatient.full_name}</dd></div><div><dt>Card number</dt><dd>{selectedPatient.card_number}</dd></div><div><dt>Date of birth / Age</dt><dd>{dateLabel(selectedPatient.date_of_birth)} · {ageOf(selectedPatient.date_of_birth)} yrs</dd></div><div><dt>Gender</dt><dd>{selectedPatient.gender||"—"}</dd></div><div><dt>Phone</dt><dd>{selectedPatient.phone||"—"}</dd></div><div><dt>Email</dt><dd>{selectedPatient.email||"—"}</dd></div><div><dt>Address</dt><dd>{selectedPatient.address||"—"}</dd></div><div><dt>Occupation</dt><dd>{selectedPatient.occupation||"—"}</dd></div><div><dt>Marital status</dt><dd>{selectedPatient.marital_status||"—"}</dd></div></dl></div>
                 <div className="record-info-card"><div className="record-card-title">Clinical alerts & allergies</div>{allergies.map(a=><div className="record-empty-line" key={a.id}><AlertCircle size={15}/><span>{a.allergen} · {a.severity} {a.reaction?"· "+a.reaction:""}</span></div>)}{!allergies.length&&<div className="record-empty-line"><ShieldCheck size={15}/><span>No allergies recorded</span></div>}<div className="record-card-title" style={{marginTop:16}}>Active conditions</div>{conditions.filter(c=>c.status==="active").map(c=><div className="record-empty-line" key={c.id}><HeartPulse size={15}/><span>{c.condition_name}</span></div>)}{!conditions.length&&<div className="record-empty-line"><HeartPulse size={15}/><span>No active conditions recorded</span></div>}</div>
