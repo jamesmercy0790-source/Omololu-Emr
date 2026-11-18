@@ -72,7 +72,6 @@ export async function createPrescriptionPdf(
   if (favicon) { try { doc.image(favicon, 58, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
   if (!favicon) { doc.roundedRect(60, letterheadTop + 3, 34, 34, 8).fill("#174E7A"); doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH", 60, letterheadTop + 14, { width: 34, align: "center" }); }
   doc.fillColor("#174E7A").font("Times-Bold").fontSize(26).text("OMOLOLU HOSPITAL", 100, letterheadTop + 1, { width: 443, align: "center" });
-  doc.fillColor("#5B6B78").font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  MEDICAL PRESCRIPTION", 100, letterheadTop + 30, { width: 443, align: "center" });
   const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
   const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
   const contactLine = ["info@omololuhospital.com", hospitalPhone].filter(Boolean).join("  |  ");
