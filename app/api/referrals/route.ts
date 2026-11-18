@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import PDFDocument from "pdfkit";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
