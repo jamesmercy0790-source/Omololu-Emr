@@ -11,6 +11,13 @@ export default function AcceptInvitationPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [invitationIssue] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const issue = new URLSearchParams(window.location.search).get("invite");
+    if (issue === "expired") return "This invitation link has expired or has already been used. Ask the doctor to resend your invitation, then open the newest email.";
+    if (issue === "invalid") return "This invitation link is invalid. Ask the doctor to send you a fresh invitation.";
+    return "";
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,6 +55,7 @@ export default function AcceptInvitationPage() {
         <div className="login-icon"><LockKeyhole size={20}/></div>
         <h1>Accept your invitation</h1>
         <p className="login-copy">Create a password for your Omololu Hospital staff account to finish setting up access.</p>
+        {invitationIssue && <div className="login-error" role="alert">{invitationIssue}</div>}
         {error && <div className="login-error" role="alert">{error}</div>}
         <form onSubmit={submit} className="login-form" autoComplete="off">
           <label>Create password<input type="password" name="new-password" autoComplete="new-password" minLength={8} required value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters"/></label>
