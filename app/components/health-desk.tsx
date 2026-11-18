@@ -413,6 +413,7 @@ export default function HealthDesk() {
   async function signOut(){
     const url=process.env.NEXT_PUBLIC_SUPABASE_URL;const key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
     if(url&&key){const client=createBrowserClient(url,key);await client.auth.signOut();}
+    try { localStorage.removeItem("omololu-active-section"); localStorage.removeItem("omololu-open-patient-tabs"); } catch {}
     router.replace("/login");router.refresh();
   }
 
