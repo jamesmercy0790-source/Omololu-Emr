@@ -223,7 +223,7 @@ export default function HealthDesk() {
 
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-open-patient-tabs",JSON.stringify({ids:openPatients.map(p=>p.id),selectedId:selectedPatient?.id??null}));}},[openPatients,selectedPatient]);
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-active-section",active);}},[active]);
-  useEffect(()=>{if(active==="Settings"){api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}));if(staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(()=>{});}if(active==="Approval & Review"&&staff?.role==="doctor")refreshReviews().catch(e=>notify(e.message));},[active,staff,refreshReviews]);
+  useEffect(()=>{if(active==="Settings"){api("/api/health").then(setHealth).catch(e=>setHealth({ok:false,error:e.message}));if(staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(()=>{});}if(active==="Approval & Review"&&staff?.role==="doctor")api("/api/reviews").then(r=>setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]})).catch(e=>notify(e.message));},[active,staff]);
   useEffect(()=>{if(staff?.role==="doctor"){api("/api/profile/photo").then(r=>setProfilePhotoUrl(r.url??null)).catch(()=>setProfilePhotoUrl(null));api("/api/hospital/logo").then(r=>setHospitalLogoUrl(r.url??null)).catch(()=>setHospitalLogoUrl(null));}},[staff?.id,staff?.role]);
   async function uploadHospitalLogo(selected:File|null){
     if(!selected)return;const payload=new FormData();payload.set("logo",selected);setHospitalLogoBusy(true);
