@@ -93,9 +93,13 @@ export async function createPatientPdf(
   if (!favicon) { doc.roundedRect(56, letterheadTop + 3, 34, 34, 8).fill(blue); doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH", 56, letterheadTop + 14, { width: 34, align: "center" }); }
   doc.fillColor(blue).font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL", 96, letterheadTop + 1, { width: 445, align: "center" });
   doc.fillColor(muted).font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  CONFIDENTIAL ELECTRONIC MEDICAL RECORD", 96, letterheadTop + 30, { width: 445, align: "center" });
-  doc.fillColor(blue).font("Helvetica").fontSize(9).text("Contact: info@omololuhospital.com", 48, letterheadTop + 47, { width: 499, align: "center", link: "mailto:info@omololuhospital.com" });
-  doc.moveTo(48, letterheadTop + 63).lineTo(547, letterheadTop + 63).lineWidth(1.5).strokeColor(blue).stroke();
-  doc.y = letterheadTop + 72;
+  const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
+  const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
+  const contactLine = ["info@omololuhospital.com", hospitalPhone].filter(Boolean).join("  |  ");
+  if (hospitalAddress) doc.fillColor(muted).font("Helvetica").fontSize(8).text(hospitalAddress, 48, letterheadTop + 44, { width: 499, align: "center" });
+  doc.fillColor(blue).font("Helvetica").fontSize(9).text("Contact: " + contactLine, 48, letterheadTop + (hospitalAddress ? 56 : 47), { width: 499, align: "center", link: "mailto:info@omololuhospital.com" });
+  doc.moveTo(48, letterheadTop + 72).lineTo(547, letterheadTop + 72).lineWidth(1.5).strokeColor(blue).stroke();
+  doc.y = letterheadTop + 81;
   doc.moveDown(0.8).fillColor("#182F42").font("Helvetica-Bold").fontSize(15).text(patient.full_name);
   doc.fillColor(muted).font("Helvetica").fontSize(9)
     .text("Patient card: " + patient.card_number + "     Generated: " + new Date().toLocaleString());

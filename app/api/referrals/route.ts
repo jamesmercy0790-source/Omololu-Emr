@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import PDFDocument from "pdfkit";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
@@ -23,6 +24,8 @@ export async function POST(request: NextRequest) {
   if (!["routine","urgent","emergency"].includes(urgency)) return jsonError("Choose a valid referral urgency.");
   const {data:patient,error} = await context.supabase.from("patients").select("id,full_name,card_number,date_of_birth,gender").eq("id",patientId).maybeSingle();
   if (error || !patient) return jsonError("Patient not found.",404);
+  const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
+  const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
   const doc = new PDFDocument({size:"A4",margin:52,info:{Title:"Referral Letter - "+patient.full_name,Author:"Omololu Hospital"}});
   const chunks:Buffer[]=[];
   const complete = new Promise<Buffer>((resolve,reject)=>{
@@ -40,7 +43,8 @@ export async function POST(request: NextRequest) {
   if(!favicon){doc.roundedRect(60,top+3,34,34,8).fill("#174E7A");doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH",60,top+14,{width:34,align:"center"});}
   doc.fillColor("#174E7A").font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL",100,top+1,{width:443,align:"center"});
   doc.fillColor("#5B6B78").font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  REFERRAL LETTER",100,top+30,{width:443,align:"center"});
-  doc.fillColor("#174E7A").font("Helvetica").fontSize(9).text("Contact: info@omololuhospital.com",{align:"center"});
+  if(hospitalAddress)doc.fillColor("#5B6B78").font("Helvetica").fontSize(8).text(hospitalAddress,{align:"center"});
+  doc.fillColor("#174E7A").font("Helvetica").fontSize(9).text("Contact: "+["info@omololuhospital.com",hospitalPhone].filter(Boolean).join("  |  "),{align:"center"});
   doc.moveDown(0.5).moveTo(52,doc.y).lineTo(543,doc.y).strokeColor("#174E7A").lineWidth(1.5).stroke();
   doc.moveDown(1.2).font("Helvetica").fontSize(10).fillColor("#243746").text("Date: "+new Date().toLocaleDateString("en-NG"));
   doc.moveDown(0.8).font("Helvetica-Bold").fontSize(11).text("To: "+(recipient||"The attending clinician"));
@@ -68,5 +72,6 @@ export async function POST(request: NextRequest) {
   }).select("id").single();
   if(saveError||!record){await client.send(new (await import("@aws-sdk/client-s3")).DeleteObjectCommand({Bucket:getR2BucketName(),Key:key}));return jsonError("The referral letter could not be saved to the patient record.",500);}
   await writeAudit({actorStaffId:context.staff.id,action:"referral_letter.created",entityType:"patient_document",entityId:record.id,patientId,metadata:{facility,urgency}});
-  return Response.json({ok:true,document_id:record.id},{status:201,headers:{"Cache-Control":"no-store, max-age=0"}});
+  const downloadUrl=await getSignedUrl(client,new (await import("@aws-sdk/client-s3")).GetObjectCommand({Bucket:getR2BucketName(),Key:key,ResponseContentDisposition:`attachment; filename="${patient.full_name.replace(/[^a-z0-9-_]+/gi,"_")}_referral_letter.pdf"`}),{expiresIn:60});
+  return Response.json({ok:true,document_id:record.id,download_url:downloadUrl},{status:201,headers:{"Cache-Control":"no-store, max-age=0"}});
 }

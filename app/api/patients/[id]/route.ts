@@ -19,10 +19,17 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const { id } = await context.params;
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
-  const allowed = ["full_name","date_of_birth","gender","phone","email","address","occupation","marital_status","blood_group","genotype","insurance_provider","insurance_number","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone","notes","status"];
+  if ("card_number" in body && staff.staff.role !== "doctor") return jsonError("Patient card number changes must be approved by the doctor.", 403);
+  const allowed = ["full_name","card_number","date_of_birth","gender","phone","email","address","occupation","marital_status","blood_group","genotype","insurance_provider","insurance_number","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone","notes","status"];
   const updates: Record<string, unknown> = {};
   for (const key of allowed) if (key in body) updates[key] = body[key];
   if (typeof updates.full_name === "string") updates.full_name = updates.full_name.trim();
+  if (typeof updates.card_number === "string") {
+    updates.card_number = updates.card_number.trim();
+    if (String(updates.card_number).length < 2 || String(updates.card_number).length > 40) return jsonError("Enter a valid patient card number.");
+    const { data: duplicate } = await staff.supabase.from("patients").select("id").eq("card_number", updates.card_number).neq("id", id).maybeSingle();
+    if (duplicate) return jsonError("That patient card number is already in use.", 409);
+  }
   if (typeof updates.email === "string") updates.email = updates.email.trim().toLowerCase();
   if (typeof updates.date_of_birth === "string" && Number.isNaN(Date.parse(updates.date_of_birth))) return jsonError("Invalid date of birth.");
   if (!Object.keys(updates).length) return jsonError("No valid patient changes were supplied.");
