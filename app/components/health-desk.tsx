@@ -205,7 +205,7 @@ export default function HealthDesk() {
         try {
           const saved=JSON.parse(localStorage.getItem("omololu-open-patient-tabs")||"{}") as {ids?:string[];selectedId?:string};
           const savedSection=localStorage.getItem("omololu-active-section");
-          const validSections=["Overview","Patients","Appointments","Laboratory","Medical Records","Prescriptions","Staff & Access","Settings"];
+          const validSections=["Overview","Patients","Appointments","Laboratory","Medical Records","Prescriptions","Staff & Access","Approval & Review","Settings"];
           const restored=(saved.ids||[]).map(id=>(p.patients??[]).find((patient:Patient)=>patient.id===id)).filter(Boolean).slice(-5) as Patient[];
           setOpenPatients(restored);
           if(savedSection==="Patients"&&saved.selectedId){
