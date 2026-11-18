@@ -82,21 +82,16 @@ export async function createPatientPdf(
 
   let favicon: Buffer | null = null;
   try {
-    const { data: branding } = await supabase.from("hospital_branding").select("logo_storage_key").eq("id", 1).maybeSingle();
-    if (branding?.logo_storage_key) {
-      const object = await getR2Client().send(new GetObjectCommand({ Bucket: getR2BucketName(), Key: branding.logo_storage_key }));
-      if (object.Body && ["image/png","image/jpeg"].includes(object.ContentType || "")) favicon = Buffer.from(await object.Body.transformToByteArray());
-    }
-  } catch { /* Keep the PDF letterhead readable if the optional logo is unavailable. */ }
+    const response = await fetch("https://omololuhospital.com/photo_2026-09-26_02-25-49.jpg", { cache: "no-store" });
+    if (response.ok) favicon = Buffer.from(await response.arrayBuffer());
+  } catch { /* Do not substitute a text logo when the official favicon cannot be reached. */ }
   const letterheadTop = doc.y;
   if (favicon) { try { doc.image(favicon, 54, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
-  if (!favicon) { doc.roundedRect(56, letterheadTop + 3, 34, 34, 8).fill(blue); doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH", 56, letterheadTop + 14, { width: 34, align: "center" }); }
   doc.fillColor(blue).font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL", 96, letterheadTop + 1, { width: 445, align: "center" });
-  const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
-  const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
-  const contactLine = ["info@omololuhospital.com", hospitalPhone].filter(Boolean).join("  |  ");
-  if (hospitalAddress) doc.fillColor(muted).font("Helvetica").fontSize(8).text(hospitalAddress, 48, letterheadTop + 44, { width: 499, align: "center" });
-  doc.fillColor(blue).font("Helvetica").fontSize(9).text("Contact: " + contactLine, 48, letterheadTop + (hospitalAddress ? 56 : 47), { width: 499, align: "center", link: "mailto:info@omololuhospital.com" });
+  const hospitalAddress = "The Beacon Plaza, Opposite Grandmart Store, Akobo Ojuirin, Ibadan, Oyo State, Nigeria";
+  const contactLine = "+234 806 748 9645  |  +234 803 377 0933  |  info@omololuhospital.com";
+  doc.fillColor(muted).font("Helvetica").fontSize(8).text(hospitalAddress, 48, letterheadTop + 44, { width: 499, align: "center" });
+  doc.fillColor(blue).font("Helvetica").fontSize(8).text("Contact: " + contactLine, 48, letterheadTop + 56, { width: 499, align: "center" });
   doc.moveTo(48, letterheadTop + 72).lineTo(547, letterheadTop + 72).lineWidth(1.5).strokeColor(blue).stroke();
   doc.y = letterheadTop + 81;
   doc.moveDown(0.8).fillColor("#182F42").font("Helvetica-Bold").fontSize(15).text(patient.full_name);

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,8 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   if (typeof updates.email === "string") updates.email = updates.email.trim().toLowerCase();
   if (typeof updates.date_of_birth === "string" && Number.isNaN(Date.parse(updates.date_of_birth))) return jsonError("Invalid date of birth.");
   if (!Object.keys(updates).length) return jsonError("No valid patient changes were supplied.");
-  const { data, error } = await staff.supabase.from("patients").update(updates).eq("id", id).select("*").maybeSingle();
+  const database = "card_number" in updates ? createSupabaseAdminClient() : staff.supabase;
+  const { data, error } = await database.from("patients").update(updates).eq("id", id).select("*").maybeSingle();
   if (error || !data) return jsonError("Patient was not found or could not be updated.", 404);
   await writeAudit({ actorStaffId: staff.staff.id, action: "patient.updated", entityType: "patient", entityId: id, patientId: id, metadata: { fields: Object.keys(updates) } });
   return Response.json({ ok: true, patient: data }, { headers: { "Cache-Control": "no-store, max-age=0" } });
