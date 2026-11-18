@@ -111,13 +111,20 @@ export async function PUT(request: NextRequest) {
         category: typeof body.category === "string" ? body.category.trim().slice(0,80) || null : null,
         laboratory_name: typeof body.laboratory_name === "string" ? body.laboratory_name.trim().slice(0,160) || null : null,
         result_date: typeof body.result_date === "string" && !Number.isNaN(Date.parse(body.result_date)) ? body.result_date : new Date().toISOString().slice(0,10),
-        status: "uploaded", notes: typeof body.notes === "string" ? body.notes.trim().slice(0,2000) || null : null,
-      }).select("id,patient_id,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,created_at").single()
+        status: "uploaded",
+        review_status: staff.staff.role === "doctor" ? "approved" : "pending",
+        reviewed_by: staff.staff.role === "doctor" ? staff.staff.id : null,
+        reviewed_at: staff.staff.role === "doctor" ? new Date().toISOString() : null,
+        notes: typeof body.notes === "string" ? body.notes.trim().slice(0,2000) || null : null,
+      }).select("id,patient_id,test_name,category,laboratory_name,result_date,status,review_status,original_file_name,content_type,file_size_bytes,created_at").single()
     : await staff.supabase.from("patient_documents").insert({
         ...common,
         document_type: typeof body.document_type === "string" ? body.document_type.trim().slice(0,80) || "General" : "General",
         description: typeof body.description === "string" ? body.description.trim().slice(0,2000) || null : null,
-      }).select("id,patient_id,document_type,description,original_file_name,content_type,file_size_bytes,created_at").single();
+        review_status: staff.staff.role === "doctor" ? "approved" : "pending",
+        reviewed_by: staff.staff.role === "doctor" ? staff.staff.id : null,
+        reviewed_at: staff.staff.role === "doctor" ? new Date().toISOString() : null,
+      }).select("id,patient_id,document_type,description,review_status,original_file_name,content_type,file_size_bytes,created_at").single();
 
   if (insert.error || !insert.data) {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(() => undefined);

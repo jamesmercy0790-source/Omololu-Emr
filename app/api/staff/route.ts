@@ -34,11 +34,13 @@ export async function POST(request: NextRequest) {
   const admin = createSupabaseAdminClient();
   const appBaseUrl = "https://emr.omololuhospital.com";
   const redirectTo = appBaseUrl + "/auth/callback?next=%2Finvite%2Faccept";
-  const { data: invitation, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-    data: { full_name: fullName },
-    redirectTo,
+  const { data: generatedInvite, error: inviteError } = await admin.auth.admin.generateLink({
+    type: "invite",
+    email,
+    options: { data: { full_name: fullName }, redirectTo },
   });
-  if (inviteError || !invitation.user) {
+  const invitation = { user: generatedInvite?.user ?? null };
+  if (inviteError || !invitation.user || !generatedInvite?.properties?.action_link) {
     if (inviteError?.message?.toLowerCase().includes("already")) {
       const { data: existingProfile } = await admin.from("staff_profiles")
         .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,invitation_accepted_at,deleted_at")
@@ -80,6 +82,27 @@ export async function POST(request: NextRequest) {
       return Response.json({ ok: true, staff: existingProfile, resent: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
     }
     return jsonError("The invitation could not be sent. Check Supabase Auth email delivery settings.", 502);
+  }
+
+  const actionLink = generatedInvite.properties.action_link;
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM_ADDRESS } = process.env;
+  const port = Number(SMTP_PORT);
+  if (!SMTP_HOST || !Number.isInteger(port) || port < 1 || port > 65535 || !SMTP_USER || !SMTP_PASSWORD || !EMAIL_FROM_ADDRESS) {
+    await admin.auth.admin.deleteUser(invitation.user.id);
+    return jsonError("The staff invitation email service is not configured correctly. Contact the administrator.", 503);
+  }
+  try {
+    const transporter = nodemailer.createTransport({ host: SMTP_HOST, port, secure: port === 465, auth: { user: SMTP_USER, pass: SMTP_PASSWORD }, tls: { minVersion: "TLSv1.2" }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 });
+    await transporter.sendMail({
+      from: EMAIL_FROM_ADDRESS,
+      to: email,
+      subject: "Your Omololu Hospital staff invitation",
+      text: "Hello " + fullName + ",\n\nThe doctor has invited you to Omololu Health Desk. Use the secure link below to accept the invitation and create your password:\n\n" + actionLink + "\n\nThis link is personal and should not be shared. If you did not expect this invitation, contact the hospital.",
+      html: "<p>Hello " + fullName.replace(/[&<>\"]/g, "") + ",</p><p>The doctor has invited you to Omololu Health Desk.</p><p><a href=\"" + actionLink + "\" style=\"display:inline-block;padding:12px 20px;background:#174e7a;color:#fff;text-decoration:none;border-radius:6px\">Accept invitation and set password</a></p><p>If the button does not open, copy this link into your browser:</p><p>" + actionLink + "</p><p>This link is personal and should not be shared.</p>",
+    });
+  } catch {
+    await admin.auth.admin.deleteUser(invitation.user.id);
+    return jsonError("The invitation email could not be delivered. Check SMTP settings and try again.", 502);
   }
 
   const { data: profile, error: profileError } = await admin.from("staff_profiles").insert({

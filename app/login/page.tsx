@@ -33,6 +33,7 @@ export default function LoginPage() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok) throw new Error(result.error || "Unable to sign in. Please try again.");
+      try { localStorage.removeItem("omololu-active-section"); localStorage.removeItem("omololu-open-patient-tabs"); } catch {}
       router.replace("/");
       router.refresh();
     } catch (reason) {
