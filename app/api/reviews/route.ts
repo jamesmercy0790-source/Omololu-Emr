@@ -10,12 +10,13 @@ export async function GET() {
   if (!context) return jsonError("Authentication required.", 401);
   if (context.staff.role !== "doctor") return jsonError("Only the doctor can review staff submissions.", 403);
   const admin = createSupabaseAdminClient();
-  const [labs, docs] = await Promise.all([
+  const [labs, docs, encounters] = await Promise.all([
     admin.from("laboratory_results").select("id,patient_id,test_name,original_file_name,created_at,uploaded_by,review_status,patients(full_name,card_number)").eq("review_status","pending").order("created_at",{ascending:false}).limit(100),
     admin.from("patient_documents").select("id,patient_id,document_type,description,original_file_name,created_at,uploaded_by,review_status,patients(full_name,card_number)").eq("review_status","pending").order("created_at",{ascending:false}).limit(100),
+    admin.from("encounters").select("id,patient_id,chief_complaint,diagnosis,encounter_date,clinician_id,patients(full_name,card_number)").eq("status","draft").neq("clinician_id",context.staff.id).order("encounter_date",{ascending:false}).limit(100),
   ]);
-  if (labs.error || docs.error) return jsonError("Unable to load the doctor review queue.",500);
-  return Response.json({ok:true,laboratory:labs.data??[],documents:docs.data??[]},{headers:noStore});
+  if (labs.error || docs.error || encounters.error) return jsonError("Unable to load the doctor review queue.",500);
+  return Response.json({ok:true,laboratory:labs.data??[],documents:docs.data??[],encounters:encounters.data??[]},{headers:noStore});
 }
 
 export async function POST(request: NextRequest) {
