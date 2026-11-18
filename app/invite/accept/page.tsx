@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import { LockKeyhole, ShieldCheck } from "lucide-react";
@@ -11,13 +11,13 @@ export default function AcceptInvitationPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [invitationIssue, setInvitationIssue] = useState("");
-
-  useEffect(() => {
+  const [invitationIssue] = useState(() => {
+    if (typeof window === "undefined") return "";
     const issue = new URLSearchParams(window.location.search).get("invite");
-    if (issue === "expired") setInvitationIssue("This invitation link has expired or has already been used. Ask the doctor to resend your invitation, then open the newest email.");
-    else if (issue === "invalid") setInvitationIssue("This invitation link is invalid. Ask the doctor to send you a fresh invitation.");
-  }, []);
+    if (issue === "expired") return "This invitation link has expired or has already been used. Ask the doctor to resend your invitation, then open the newest email.";
+    if (issue === "invalid") return "This invitation link is invalid. Ask the doctor to send you a fresh invitation.";
+    return "";
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
