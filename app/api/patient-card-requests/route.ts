@@ -10,7 +10,7 @@ export async function GET() {
   if (context.staff.role !== "doctor") return jsonError("Only the doctor can review patient card changes.", 403);
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from("patient_card_number_requests")
-    .select("id,patient_id,old_card_number,new_card_number,created_at,requested_by,patients(full_name),requester:staff_profiles!patient_card_number_requests_requested_by_fkey(full_name)")
+    .select("id,patient_id,old_card_number,new_card_number,created_at,requested_by")
     .eq("status", "pending").order("created_at", { ascending: true });
   if (error) return jsonError("Unable to load patient card change requests.", 500);
   return Response.json({ ok: true, requests: data ?? [] }, { headers: { "Cache-Control": "no-store, max-age=0" } });
