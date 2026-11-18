@@ -1,5 +1,7 @@
 import "server-only";
 import PDFDocument from "pdfkit";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type DbRow = Record<string, unknown>;
@@ -78,11 +80,22 @@ export async function createPatientPdf(
     lines.forEach(line => doc.text(line, { indent: 8, lineGap: 2 }));
   };
 
+  let favicon: Buffer | null = null;
+  try {
+    const { data: branding } = await supabase.from("hospital_branding").select("logo_storage_key").eq("id", 1).maybeSingle();
+    if (branding?.logo_storage_key) {
+      const object = await getR2Client().send(new GetObjectCommand({ Bucket: getR2BucketName(), Key: branding.logo_storage_key }));
+      if (object.Body && ["image/png","image/jpeg"].includes(object.ContentType || "")) favicon = Buffer.from(await object.Body.transformToByteArray());
+    }
+  } catch { /* Keep the PDF letterhead readable if the optional logo is unavailable. */ }
   const letterheadTop = doc.y;
-  doc.fillColor(blue).font("Helvetica-Bold").fontSize(20).text("OMOLOLU HOSPITAL", 48, letterheadTop, { width: 499, align: "center" });
-  doc.fillColor(muted).font("Helvetica").fontSize(9).text("HEALTH DESK · CONFIDENTIAL ELECTRONIC MEDICAL RECORD", 48, doc.y + 3, { width: 499, align: "center" });
-  doc.fillColor(blue).font("Helvetica").fontSize(8).text("Contact: info@omololuhospital.com", 48, doc.y + 3, { width: 499, align: "center", link: "mailto:info@omololuhospital.com" });
-  doc.moveDown(1.2);
+  if (favicon) { try { doc.image(favicon, 54, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
+  if (!favicon) { doc.roundedRect(56, letterheadTop + 3, 34, 34, 8).fill(blue); doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH", 56, letterheadTop + 14, { width: 34, align: "center" }); }
+  doc.fillColor(blue).font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL", 96, letterheadTop + 1, { width: 445, align: "center" });
+  doc.fillColor(muted).font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  CONFIDENTIAL ELECTRONIC MEDICAL RECORD", 96, letterheadTop + 30, { width: 445, align: "center" });
+  doc.fillColor(blue).font("Helvetica").fontSize(9).text("Contact: info@omololuhospital.com", 48, letterheadTop + 47, { width: 499, align: "center", link: "mailto:info@omololuhospital.com" });
+  doc.moveTo(48, letterheadTop + 63).lineTo(547, letterheadTop + 63).lineWidth(1.5).strokeColor(blue).stroke();
+  doc.y = letterheadTop + 72;
   doc.moveDown(0.8).fillColor("#182F42").font("Helvetica-Bold").fontSize(15).text(patient.full_name);
   doc.fillColor(muted).font("Helvetica").fontSize(9)
     .text("Patient card: " + patient.card_number + "     Generated: " + new Date().toLocaleString());
