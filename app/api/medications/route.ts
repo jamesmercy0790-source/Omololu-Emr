@@ -3,7 +3,7 @@ import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
-const allowedReadRoles = ["doctor", "nurse", "records_staff", "receptionist", "laboratory_staff"];
+const allowedReadRoles = ["doctor", "nurse", "records_staff"];
 
 export async function GET(request: NextRequest) {
   const context = await getStaffContext();

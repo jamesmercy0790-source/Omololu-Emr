@@ -3,12 +3,14 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
-import { LockKeyhole, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
 
 export default function AcceptInvitationPage() {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [invitationIssue] = useState(() => {
@@ -58,8 +60,8 @@ export default function AcceptInvitationPage() {
         {invitationIssue && <div className="login-error" role="alert">{invitationIssue}</div>}
         {error && <div className="login-error" role="alert">{error}</div>}
         <form onSubmit={submit} className="login-form" autoComplete="off">
-          <label>Create password<input type="password" name="new-password" autoComplete="new-password" minLength={8} required value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters"/></label>
-          <label>Confirm password<input type="password" name="confirm-password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Enter the password again"/></label>
+          <label>Create password<div className="password-input-wrap"><input type={showPassword ? "text" : "password"} name="new-password" autoComplete="new-password" minLength={8} required value={password} onChange={event => setPassword(event.target.value)} placeholder="At least 8 characters"/><button type="button" className="password-toggle" onClick={()=>setShowPassword(value=>!value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
+          <label>Confirm password<div className="password-input-wrap"><input type={showConfirmPassword ? "text" : "password"} name="confirm-password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} placeholder="Enter the password again"/><button type="button" className="password-toggle" onClick={()=>setShowConfirmPassword(value=>!value)} aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"} aria-pressed={showConfirmPassword}>{showConfirmPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
           <button type="submit" className="btn btn-primary login-submit" disabled={busy}>{busy ? "Setting password…" : "Complete invitation"}</button>
         </form>
         <div className="login-security"><ShieldCheck size={15}/> Your account is protected by hospital staff access controls.</div>
