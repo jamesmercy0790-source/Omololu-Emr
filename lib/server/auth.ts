@@ -29,8 +29,8 @@ export async function getStaffContext(): Promise<StaffContext | null> {
 
   const admin = createSupabaseAdminClient();
   const now = Date.now();
-  const idleLimit = staff.role === "doctor" ? 30 : 20;
-  const absoluteLimit = staff.role === "doctor" ? 12 : 8;
+  // Sessions expire after 12 hours of total age. Activity does not shorten the session.
+  const absoluteLimit = 12;
   const { data: session } = await admin.from("staff_sessions")
     .select("session_id,started_at,last_seen_at")
     .eq("session_id", sessionId)
@@ -38,9 +38,8 @@ export async function getStaffContext(): Promise<StaffContext | null> {
     .maybeSingle();
 
   if (session) {
-    const idleMs = now - new Date(session.last_seen_at).getTime();
     const ageMs = now - new Date(session.started_at).getTime();
-    if (!Number.isFinite(idleMs) || !Number.isFinite(ageMs) || idleMs > idleLimit * 60_000 || ageMs > absoluteLimit * 60 * 60_000) {
+    if (!Number.isFinite(ageMs) || ageMs > absoluteLimit * 60 * 60_000) {
       await admin.from("staff_sessions").delete().eq("session_id", sessionId);
       await supabase.auth.signOut();
       return null;
