@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LockKeyhole, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,6 +16,7 @@ export default function LoginPage() {
   }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [credentialsEditable, setCredentialsEditable] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -54,7 +55,7 @@ export default function LoginPage() {
         {error && <div className="login-error" role="alert">{error}</div>}
         <form onSubmit={submit} className="login-form" autoComplete="off">
           <label>Email address<input type="email" name="omololu-login-identity" autoComplete="off" autoCapitalize="none" spellCheck={false} readOnly={!credentialsEditable} onFocus={()=>setCredentialsEditable(true)} required value={email} onChange={event=>setEmail(event.target.value)} placeholder="name@hospital.com"/></label>
-          <label>Password<input type="password" name="omololu-login-secret" autoComplete="new-password" readOnly={!credentialsEditable} onFocus={()=>setCredentialsEditable(true)} required minLength={8} value={password} onChange={event=>setPassword(event.target.value)} placeholder="Enter your password"/></label>
+          <label>Password<div className="password-input-wrap"><input type={showPassword ? "text" : "password"} name="omololu-login-secret" autoComplete="new-password" readOnly={!credentialsEditable} onFocus={()=>setCredentialsEditable(true)} required minLength={8} value={password} onChange={event=>setPassword(event.target.value)} placeholder="Enter your password"/><button type="button" className="password-toggle" onClick={()=>setShowPassword(value=>!value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
           <button type="submit" className="btn btn-primary login-submit" disabled={loading}>{loading ? "Signing in…" : "Sign in securely"}</button>
         </form>
         <div className="login-security"><ShieldCheck size={15}/> Access is restricted to active, authorized staff.</div>
