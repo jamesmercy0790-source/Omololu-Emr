@@ -53,7 +53,15 @@ export async function POST(request: NextRequest) {
         email,
         options: { redirectTo },
       });
-      const actionLink = generated?.properties?.action_link;
+      const hashedToken = generated?.properties?.hashed_token;
+      const actionLink = hashedToken
+        ? new URL("/auth/callback", appBaseUrl)
+        : null;
+      if (actionLink) {
+        actionLink.searchParams.set("token_hash", hashedToken!);
+        actionLink.searchParams.set("type", "magiclink");
+        actionLink.searchParams.set("next", "/invite/accept");
+      }
       const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM_ADDRESS } = process.env;
       if (linkError || !actionLink || !SMTP_HOST || !SMTP_PORT || !SMTP_USER || !SMTP_PASSWORD || !EMAIL_FROM_ADDRESS) {
         return jsonError("The staff account already exists, but a fresh invitation link could not be generated or emailed. Check the hospital email settings.", 502);
@@ -84,7 +92,11 @@ export async function POST(request: NextRequest) {
     return jsonError("The invitation could not be sent. Check Supabase Auth email delivery settings.", 502);
   }
 
-  const actionLink = generatedInvite.properties.action_link;
+  const inviteTokenHash = generatedInvite.properties.hashed_token;
+  const actionLink = new URL("/auth/callback", appBaseUrl);
+  actionLink.searchParams.set("token_hash", inviteTokenHash);
+  actionLink.searchParams.set("type", "invite");
+  actionLink.searchParams.set("next", "/invite/accept");
   const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, EMAIL_FROM_ADDRESS } = process.env;
   const port = Number(SMTP_PORT);
   if (!SMTP_HOST || !Number.isInteger(port) || port < 1 || port > 65535 || !SMTP_USER || !SMTP_PASSWORD || !EMAIL_FROM_ADDRESS) {
