@@ -325,6 +325,7 @@ export default function HealthDesk() {
   }
   function openAppointmentEdit(a:Appointment){setForm({id:a.id,patient_id:a.patient_id,scheduled_at:localDateTime(new Date(a.scheduled_at)),duration_minutes:String(a.duration_minutes),reason:a.reason||"",notes:a.notes||""});setModal("edit-appointment");}
   function openPatient(patient:Patient){
+    if(staff?.role==="receptionist"){notify("Receptionists can manage patient details and appointments, but cannot open clinical records.");return;}
     setOpenPatients(current=>{
       const existing=current.some(item=>item.id===patient.id);
       return existing?current.map(item=>item.id===patient.id?patient:item):[...current,patient].slice(-5);
@@ -333,6 +334,7 @@ export default function HealthDesk() {
     loadPatientRecords(patient).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
   }
   function selectOpenPatient(patient:Patient){
+    if(staff?.role==="receptionist")return;
     setSelectedPatient(patient);setTab("Summary");setActive("Patients");setMobileOpen(false);
     loadPatientRecords(patient).catch(e=>notify(e instanceof Error?e.message:"Unable to load patient records."));
   }
