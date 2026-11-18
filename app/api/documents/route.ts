@@ -73,7 +73,10 @@ export async function PUT(request: NextRequest) {
   const {data,error}=await staff.supabase.from("patient_documents").insert({
     patient_id:patientId,document_type:typeof body.document_type==="string"?body.document_type.trim().slice(0,80):"General",
     description:typeof body.description==="string"?body.description.trim():null,storage_key:key,original_file_name:fileName,
-    content_type:contentType,file_size_bytes:size,uploaded_by:staff.staff.id
+    content_type:contentType,file_size_bytes:size,uploaded_by:staff.staff.id,
+    review_status:staff.staff.role==="doctor"?"approved":"pending",
+    reviewed_by:staff.staff.role==="doctor"?staff.staff.id:null,
+    reviewed_at:staff.staff.role==="doctor"?new Date().toISOString():null
   }).select("id,patient_id,document_type,description,original_file_name,content_type,file_size_bytes,created_at").single();
   if(error||!data){
     await client.send(new DeleteObjectCommand({Bucket:bucket,Key:key}));
