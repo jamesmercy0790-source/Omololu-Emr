@@ -411,8 +411,9 @@ export default function HealthDesk() {
         await api("/api/diagnoses","POST",{...form,is_primary:form.is_primary==="true",patient_id:selectedPatient?.id,encounter_id:encounter.id});void refreshPatient().catch(()=>notify("Saved, but the patient view could not refresh."));setModal(null);notify("Diagnosis added.");
       }else if(modal==="referral-letter"){
         if(!selectedPatient)throw new Error("Select a patient first.");
-        await api("/api/referrals","POST",{...form,patient_id:selectedPatient.id});
-        await refreshPatient();setModal(null);notify("Referral letter generated and saved in the patient documents.");
+        const referral=await api("/api/referrals","POST",{...form,patient_id:selectedPatient.id});
+        if(referral.download_url){const link=document.createElement("a");link.href=referral.download_url;link.target="_blank";link.rel="noopener noreferrer";link.click();}
+        await refreshPatient();setModal(null);notify("Referral letter generated, saved, and downloaded as a PDF.");
       }else if(modal==="email"){
         await api("/api/records/email","POST",{patient_id:form.patient_id||selectedPatient?.id,recipient_email:form.recipient_email,document_type:form.document_type||"medical_record",prescription_id:form.prescription_id||null,subject:form.email_subject,message:form.email_message});
         setModal(null);notify(form.document_type==="prescription"?"Prescription emailed successfully.":"Medical record emailed successfully.");
