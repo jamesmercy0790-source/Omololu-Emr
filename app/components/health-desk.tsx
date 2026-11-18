@@ -28,6 +28,21 @@ type RecordItem = Record<string, any>;
 type ModalKind = "patient"|"edit-patient"|"appointment"|"edit-appointment"|"encounter"|"vitals"|"prescription"|"allergy"|"condition"|"family-history"|"diagnosis"|"staff"|"questionnaire"|"template"|"laboratory"|"document"|"email"|"questionnaire-response"|"medication"|"referral-letter"|null;
 type TabName = "Summary"|"Consultations"|"Diagnoses"|"Medication"|"Laboratory"|"Documents"|"Family"|"Questionnaires";
 
+const roleSections:Record<string,string[]> = {
+  doctor:["Overview","Patients","Appointments","Laboratory","Medical Records","Prescriptions","Staff & Access","Approval & Review","Settings"],
+  nurse:["Patients","Medical Records"],
+  records_staff:["Patients","Medical Records"],
+  laboratory_staff:["Patients","Laboratory"],
+  receptionist:["Patients","Appointments"],
+};
+const patientTabsByRole:Record<string,TabName[]> = {
+  doctor:["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"],
+  nurse:["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"],
+  records_staff:["Summary","Medication","Laboratory","Documents"],
+  laboratory_staff:["Summary","Laboratory","Documents"],
+  receptionist:["Summary"],
+};
+
 const nav = [
   { key:"Overview", label:"Overview", icon:LayoutDashboard, group:"WORKSPACE" },
   { key:"Patients", label:"Patients", icon:Users, group:"WORKSPACE" },
@@ -200,24 +215,37 @@ export default function HealthDesk() {
 
   useEffect(()=>{
     let cancelled=false;
-    Promise.all([api("/api/me"),api("/api/patients?limit=200"),api("/api/overview"),api("/api/appointments"),api("/api/prescriptions")])
-      .then(([me,p,summary,a,rx])=>{if(cancelled)return;setStaff(me.staff);setPatients(p.patients??[]);setCounts(summary.counts);setAppointments(a.appointments??[]);setPrescriptions(rx.prescriptions??[]);
+    (async()=>{
+      try {
+        const me=await api("/api/me");
+        const role=String(me.staff?.role||"");
+        const allowed=roleSections[role]??[];
+        const [p,summary,a,rx]=await Promise.all([
+          api("/api/patients?limit=200"),
+          role==="doctor"?api("/api/overview"):Promise.resolve({counts:{patients:0,upcoming_appointments:0,laboratory_results:0,consultations:0}}),
+          ["doctor","receptionist"].includes(role)?api("/api/appointments"):Promise.resolve({appointments:[]}),
+          role==="doctor"?api("/api/prescriptions"):Promise.resolve({prescriptions:[]})
+        ]);
+        if(cancelled)return;
+        setStaff(me.staff);setPatients(p.patients??[]);setCounts(summary.counts);setAppointments(a.appointments??[]);setPrescriptions(rx.prescriptions??[]);
         try {
           const saved=JSON.parse(localStorage.getItem("omololu-open-patient-tabs")||"{}") as {ids?:string[];selectedId?:string};
           const savedSection=localStorage.getItem("omololu-active-section");
-          const validSections=["Overview","Patients","Appointments","Laboratory","Medical Records","Prescriptions","Staff & Access","Approval & Review","Settings"];
           const restored=(saved.ids||[]).map(id=>(p.patients??[]).find((patient:Patient)=>patient.id===id)).filter(Boolean).slice(-5) as Patient[];
           setOpenPatients(restored);
-          if(savedSection==="Patients"&&saved.selectedId){
+          if(savedSection==="Patients"&&saved.selectedId&&role!=="receptionist"){
             const chosen=restored.find(patient=>patient.id===saved.selectedId)||null;
             if(chosen){setSelectedPatient(chosen);setActive("Patients");void loadPatientRecordsRef.current(chosen);}
-            else setActive("Patients");
-          } else if(savedSection&&validSections.includes(savedSection)){setSelectedPatient(null);setActive(savedSection);}
-        } catch {}
+            else setActive(allowed[0]||"Patients");
+          } else if(savedSection&&allowed.includes(savedSection)){setSelectedPatient(null);setActive(savedSection);}
+          else setActive(allowed[0]||"Patients");
+        } catch {setActive(allowed[0]||"Patients");}
         patientTabsReady.current=true;
         setWorkspaceReady(true);
-      })
-      .catch(error=>{if(!cancelled){notify(error.message);setWorkspaceReady(true);if(error.message.toLowerCase().includes("authentication"))router.replace("/login");}});
+      } catch(error) {
+        if(!cancelled){notify(error instanceof Error?error.message:"Unable to load your workspace.");setWorkspaceReady(true);if(error instanceof Error&&error.message.toLowerCase().includes("authentication"))router.replace("/login");}
+      }
+    })();
     return()=>{cancelled=true;};
   },[router]);
 
@@ -432,6 +460,8 @@ export default function HealthDesk() {
   }
 
   const isDoctor=staff?.role==="doctor";
+  const allowedSections=roleSections[staff?.role||""]??[];
+  const visiblePatientTabs=patientTabsByRole[staff?.role||""]??[];
   const pageDescription:Record<string,string>={Overview:"Hospital activity and upcoming care.",Patients:"Register, search and manage patient profiles.",Appointments:"Daily and weekly patient scheduling.",Laboratory:"Patient laboratory uploads and results.", "Medical Records":"Clinical history, documents and patient summaries.",Prescriptions:"Medication records and prescription history.","Staff & Access":"Invite staff and manage role-based access.","Approval & Review":"Review documents and laboratory submissions from staff.",Settings:"System health, audit history and clinical templates."};
 
   if(!workspaceReady)return <main className="login-shell"><section className="login-card"><div className="login-brand"><div className="brand-mark">OH</div><div><strong>Omololu Health Desk</strong><span>Restoring your workspace…</span></div></div><div className="login-copy">Loading your secure clinical workspace.</div></section></main>;
@@ -439,7 +469,7 @@ export default function HealthDesk() {
   return <div className="app-shell">
     <aside className={"sidebar "+(mobileOpen?"open":"")}>
       <div className="brand"><div className="brand-mark">OH</div><div><div className="brand-name">Omololu Health Desk</div><div className="brand-sub">Clinical workspace</div></div></div>
-      {["WORKSPACE","CLINICAL","MANAGEMENT"].map(group=><div key={group}><div className="nav-label">{group}</div><div className="nav-list">{nav.filter(n=>n.group===group&&(n.key!=="Approval & Review"||isDoctor)).map(item=>{const Icon=item.icon;return <button key={item.key} className={"nav-item "+(active===item.key?"active":"")} onClick={()=>{setActive(item.key);if(item.key==="Staff & Access")refreshStaff().catch(()=>notify("Unable to load staff accounts."));if(item.key==="Prescriptions")refreshMedicationCatalog().catch(()=>notify("Unable to load medication catalogue."));setMobileOpen(false);setSelectedPatient(null);}}><Icon size={16}/><span>{item.label}</span></button>;})}</div></div>)}
+      {["WORKSPACE","CLINICAL","MANAGEMENT"].map(group=><div key={group}><div className="nav-label">{group}</div><div className="nav-list">{nav.filter(n=>n.group===group&&allowedSections.includes(n.key)).map(item=>{const Icon=item.icon;return <button key={item.key} className={"nav-item "+(active===item.key?"active":"")} onClick={()=>{setActive(item.key);if(item.key==="Staff & Access")refreshStaff().catch(()=>notify("Unable to load staff accounts."));if(item.key==="Prescriptions")refreshMedicationCatalog().catch(()=>notify("Unable to load medication catalogue."));setMobileOpen(false);setSelectedPatient(null);}}><Icon size={16}/><span>{item.label}</span></button>;})}</div></div>)}
       <div className="sidebar-bottom"><div className="security-note"><strong><ShieldCheck size={14}/> Private workspace</strong><p>Clinical records are available only to active, authorized hospital staff.</p></div><div className="profile-mini"><button type="button" className="avatar profile-avatar-button" aria-label="Open my profile" onClick={()=>setActive("Settings")}>{profilePhotoUrl?<img src={profilePhotoUrl} alt="Doctor profile" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"50%"}}/>:initials(staff?.full_name||"Doctor")}</button><button type="button" className="profile-mini-copy" onClick={()=>setActive("Settings")}><div className="profile-name">{staff?.full_name||"Loading staff…"}</div><div className="profile-role">{staff?.role?.replaceAll("_"," ")||"Staff"}</div></button><button className="icon-btn" style={{marginLeft:"auto",background:"transparent",border:0,color:"#9fb4bd"}} aria-label="Sign out" onClick={signOut}><LogOut size={15}/></button></div></div>
     </aside>
 
@@ -477,7 +507,7 @@ export default function HealthDesk() {
           {selectedPatient?<section className="panel patient-record">
             <div className="patient-record-toolbar"><button className="text-link" onClick={()=>setSelectedPatient(null)}>← Patient directory</button><div className="toolbar"><button className="btn btn-secondary" onClick={()=>openModal("edit-patient")}><Settings2 size={14}/> Edit details</button><button className="btn btn-secondary" onClick={()=>window.print()}><Printer size={14}/> Print record</button><button className="btn btn-secondary" onClick={downloadPatientPdf}><ArrowDownToLine size={14}/> Download PDF</button><button className="btn btn-secondary" onClick={()=>openModal("email")}><Mail size={14}/> Email record</button><button className="btn btn-secondary" onClick={()=>openModal("referral-letter")}><FileText size={14}/> Referral letter</button><button className="btn btn-secondary" onClick={()=>openModal("appointment")}><CalendarDays size={14}/> Appointment</button></div></div>
             <div className="patient-identity"><div className="avatar patient-avatar-large">{initials(selectedPatient.full_name)}</div><div className="patient-identity-copy"><div className="eyebrow">PATIENT RECORD · {selectedPatient.card_number}</div><h2>{selectedPatient.full_name}</h2><div className="patient-meta">{ageOf(selectedPatient.date_of_birth)} years <span>·</span>{selectedPatient.gender||"Gender not recorded"}<span>·</span>{selectedPatient.category} patient<span>·</span>{selectedPatient.phone||"No phone"}</div></div><div className="patient-identity-status"><Status value={selectedPatient.status}/></div></div>
-            <div className="record-tabs" role="tablist" aria-label="Patient record sections">{(["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"] as TabName[]).map(t=><button key={t} role="tab" aria-selected={tab===t} className={"record-tab "+(tab===t?"active":"")} onClick={()=>selectTab(t)}>{t}</button>)}</div>
+            <div className="record-tabs" role="tablist" aria-label="Patient record sections">{visiblePatientTabs.map(t=><button key={t} role="tab" aria-selected={tab===t} className={"record-tab "+(tab===t?"active":"")} onClick={()=>selectTab(t)}>{t}</button>)}</div>
             {tab==="Summary"&&<div className="record-content">
               <div className="record-section-heading"><div><h3>Patient overview</h3><p>Demographics, clinical alerts and recent measurements</p></div><div className="toolbar"><button className="btn btn-secondary" onClick={()=>openModal("allergy")}><Plus size={13}/> Add allergy</button><button className="btn btn-secondary" onClick={()=>openModal("condition")}><Plus size={13}/> Add condition</button><button className="btn btn-primary" onClick={()=>openModal("vitals")}><Plus size={14}/> Record vitals</button></div></div>
               <div className="record-summary-grid">
