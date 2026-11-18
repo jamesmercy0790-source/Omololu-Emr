@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import PDFDocument from "pdfkit";
-import { PutObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
@@ -30,8 +30,16 @@ export async function POST(request: NextRequest) {
     doc.on("end",()=>resolve(Buffer.concat(chunks)));
     doc.on("error",reject);
   });
-  doc.fillColor("#174E7A").font("Times-Bold").fontSize(24).text("OMOLOLU HOSPITAL",{align:"center"});
-  doc.fillColor("#5B6B78").font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  REFERRAL LETTER",{align:"center"});
+  let favicon:Buffer|null=null;
+  try{
+    const {data:branding}=await context.supabase.from("hospital_branding").select("logo_storage_key").eq("id",1).maybeSingle();
+    if(branding?.logo_storage_key){const image=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:branding.logo_storage_key}));if(image.Body&&["image/png","image/jpeg"].includes(image.ContentType||""))favicon=Buffer.from(await image.Body.transformToByteArray());}
+  }catch{/* Use the built-in hospital mark if branding is unavailable. */}
+  const top=doc.y;
+  if(favicon){try{doc.image(favicon,58,top+2,{fit:[38,38]});}catch{favicon=null;}}
+  if(!favicon){doc.roundedRect(60,top+3,34,34,8).fill("#174E7A");doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH",60,top+14,{width:34,align:"center"});}
+  doc.fillColor("#174E7A").font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL",100,top+1,{width:443,align:"center"});
+  doc.fillColor("#5B6B78").font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  REFERRAL LETTER",100,top+30,{width:443,align:"center"});
   doc.fillColor("#174E7A").font("Helvetica").fontSize(9).text("Contact: info@omololuhospital.com",{align:"center"});
   doc.moveDown(0.5).moveTo(52,doc.y).lineTo(543,doc.y).strokeColor("#174E7A").lineWidth(1.5).stroke();
   doc.moveDown(1.2).font("Helvetica").fontSize(10).fillColor("#243746").text("Date: "+new Date().toLocaleDateString("en-NG"));
