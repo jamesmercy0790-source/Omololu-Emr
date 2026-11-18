@@ -42,7 +42,6 @@ export async function POST(request: NextRequest) {
   if(favicon){try{doc.image(favicon,58,top+2,{fit:[38,38]});}catch{favicon=null;}}
   if(!favicon){doc.roundedRect(60,top+3,34,34,8).fill("#174E7A");doc.fillColor("#FFFFFF").font("Helvetica-Bold").fontSize(11).text("OH",60,top+14,{width:34,align:"center"});}
   doc.fillColor("#174E7A").font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL",100,top+1,{width:443,align:"center"});
-  doc.fillColor("#5B6B78").font("Helvetica-Bold").fontSize(9).text("HEALTH DESK  |  REFERRAL LETTER",100,top+30,{width:443,align:"center"});
   if(hospitalAddress)doc.fillColor("#5B6B78").font("Helvetica").fontSize(8).text(hospitalAddress,{align:"center"});
   doc.fillColor("#174E7A").font("Helvetica").fontSize(9).text("Contact: "+["info@omololuhospital.com",hospitalPhone].filter(Boolean).join("  |  "),{align:"center"});
   doc.moveDown(0.5).moveTo(52,doc.y).lineTo(543,doc.y).strokeColor("#174E7A").lineWidth(1.5).stroke();
