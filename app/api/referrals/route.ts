@@ -23,6 +23,8 @@ export async function POST(request: NextRequest) {
   if (!["routine","urgent","emergency"].includes(urgency)) return jsonError("Choose a valid referral urgency.");
   const {data:patient,error} = await context.supabase.from("patients").select("id,full_name,card_number,date_of_birth,gender").eq("id",patientId).maybeSingle();
   if (error || !patient) return jsonError("Patient not found.",404);
+  const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
+  const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
   const doc = new PDFDocument({size:"A4",margin:52,info:{Title:"Referral Letter - "+patient.full_name,Author:"Omololu Hospital"}});
   const chunks:Buffer[]=[];
   const complete = new Promise<Buffer>((resolve,reject)=>{
@@ -58,8 +60,6 @@ export async function POST(request: NextRequest) {
   doc.font("Helvetica").fontSize(9).text("Authorized clinician · Omololu Hospital");
   doc.end();
   const bytes=await complete;
-  const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
-  const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
   const key="patients/"+patientId+"/documents/"+crypto.randomUUID()+"_referral.pdf";
   const client=getR2Client();
   await client.send(new PutObjectCommand({Bucket:getR2BucketName(),Key:key,Body:bytes,ContentType:"application/pdf",ContentLength:bytes.byteLength}));
