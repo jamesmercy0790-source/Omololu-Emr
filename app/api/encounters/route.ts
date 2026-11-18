@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
+  if (!["doctor","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view consultations.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
   if (!patientId) return jsonError("A patient ID is required.");
   const { data, error } = await staff.supabase.from("encounters")
