@@ -15,6 +15,7 @@ function validSignature(type: string, bytes: Uint8Array) {
 export async function GET(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
+  if (!["doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You do not have permission to view patient documents.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
   let query = staff.supabase.from("patient_documents").select("id,patient_id,document_type,description,original_file_name,content_type,file_size_bytes,uploaded_by,created_at").order("created_at",{ascending:false}).limit(200);
   if (patientId) query = query.eq("patient_id",patientId);
