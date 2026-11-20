@@ -70,7 +70,7 @@ export async function PUT(request: NextRequest) {
     const sample=await client.send(new GetObjectCommand({Bucket:bucket,Key:key,Range:"bytes=0-15"}));
     const bytes=sample.Body?await sample.Body.transformToByteArray():new Uint8Array();
     if(!validSignature(contentType,bytes)) throw new Error("Invalid file signature");
-  }catch{return jsonError("The file could not be verified in private storage. Upload it again.",422);}
+  }catch{await writeAudit({actorStaffId:staff.staff.id,action:"document.uploaded",entityType:"patient_document",patientId,status:"failed",metadata:{file_name:fileName,reason:"File verification failed"}}).catch(()=>{});return jsonError("The file could not be verified in private storage. Upload it again.",422);}
   const {data,error}=await staff.supabase.from("patient_documents").insert({
     patient_id:patientId,document_type:typeof body.document_type==="string"?body.document_type.trim().slice(0,80):"General",
     description:typeof body.description==="string"?body.description.trim():null,storage_key:key,original_file_name:fileName,
