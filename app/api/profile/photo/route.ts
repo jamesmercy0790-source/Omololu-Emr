@@ -29,7 +29,6 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (staff.staff.role !== "doctor") return jsonError("Only the doctor can change this profile photo.", 403);
   const form = await request.formData().catch(() => null);
   const file = form?.get("photo");
   if (!(file instanceof File)) return jsonError("Choose a profile photo.");
