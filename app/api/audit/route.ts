@@ -1,4 +1,20 @@
 import { NextRequest } from "next/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStaffContext, jsonError } from "@/lib/server/auth";
 export const dynamic="force-dynamic";
-export async function GET(req:NextRequest){const c=await getStaffContext();if(!c)return jsonError("Authentication required.",401);if(c.staff.role!=="doctor")return jsonError("Only the doctor can view the audit log.",403);const patientId=req.nextUrl.searchParams.get("patient_id");let q=c.supabase.from("audit_logs").select("id,actor_staff_id,action,entity_type,entity_id,patient_id,metadata,created_at,actor:staff_profiles!audit_logs_actor_staff_id_fkey(full_name,email,role)").order("created_at",{ascending:false}).limit(200);if(patientId)q=q.eq("patient_id",patientId);const {data,error}=await q;if(error)return jsonError("Unable to load audit events.",500);return Response.json({ok:true,events:data??[]},{headers:{"Cache-Control":"no-store, max-age=0"}});}
+export async function GET(req:NextRequest){
+  const context=await getStaffContext();
+  if(!context)return jsonError("Authentication required.",401);
+  if(context.staff.role!=="doctor")return jsonError("Only the doctor can view the audit log.",403);
+  const patientId=req.nextUrl.searchParams.get("patient_id");
+  let query=context.supabase.from("audit_logs").select("id,actor_staff_id,action,entity_type,entity_id,patient_id,metadata,created_at").order("created_at",{ascending:false}).limit(200);
+  if(patientId)query=query.eq("patient_id",patientId);
+  const {data,error}=await query;
+  if(error)return jsonError("Unable to load audit events.",500);
+  const events=data??[];
+  const actorIds=Array.from(new Set(events.map(event=>event.actor_staff_id).filter((id):id is string=>Boolean(id))));
+  const admin=createSupabaseAdminClient();
+  const {data:actors}=actorIds.length?await admin.from("staff_profiles").select("id,full_name,email,role").in("id",actorIds):{data:[]};
+  const byId=new Map((actors??[]).map(actor=>[actor.id,actor]));
+  return Response.json({ok:true,events:events.map(event=>({...event,actor:event.actor_staff_id?byId.get(event.actor_staff_id)??null:null}))},{headers:{"Cache-Control":"no-store, max-age=0"}});
+}
