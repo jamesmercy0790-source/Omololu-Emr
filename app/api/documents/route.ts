@@ -81,8 +81,9 @@ export async function PUT(request: NextRequest) {
   }).select("id,patient_id,document_type,description,original_file_name,content_type,file_size_bytes,created_at").single();
   if(error||!data){
     await client.send(new DeleteObjectCommand({Bucket:bucket,Key:key}));
+    await writeAudit({actorStaffId:staff.staff.id,action:"document.uploaded",entityType:"patient_document",patientId,status:"failed",metadata:{file_name:fileName,reason:"Database record could not be saved"}}).catch(()=>{});
     return jsonError("The document record could not be saved. The uploaded file has been removed.",500);
   }
-  await writeAudit({actorStaffId:staff.staff.id,action:"document.uploaded",entityType:"patient_document",entityId:data.id,patientId});
+  await writeAudit({actorStaffId:staff.staff.id,action:"document.uploaded",entityType:"patient_document",entityId:data.id,patientId,status:"uploaded",metadata:{review_status:staff.staff.role==="doctor"?"accepted":"pending"}});
   return Response.json({ok:true,document:data},{status:201,headers:{"Cache-Control":"no-store, max-age=0"}});
 }
