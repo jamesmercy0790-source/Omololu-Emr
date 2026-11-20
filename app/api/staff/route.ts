@@ -202,18 +202,6 @@ export async function DELETE(request: NextRequest) {
   if (targetError || !target) return jsonError("Staff record not found.", 404);
   if (target.is_primary_doctor) return jsonError("The primary doctor account cannot be deleted.", 403);
 
-  try {
-    await writeAudit({
-      actorStaffId: context.staff.id,
-      action: "staff.deleted",
-      entityType: "staff_profile",
-      entityId: staffId,
-      metadata: { role: target.role, email: target.email, full_name: target.full_name },
-    });
-  } catch {
-    return jsonError("The deletion audit event could not be recorded. No staff account was deleted.", 500);
-  }
-
   // Keep the staff profile as a historical reference: clinical records, appointments,
   // prescriptions and audit entries intentionally reference staff_profiles with RESTRICT.
   // Removing the row would break those records. Disable and hide the profile, then remove
@@ -222,7 +210,10 @@ export async function DELETE(request: NextRequest) {
   const { error: profileUpdateError } = await admin.from("staff_profiles")
     .update({ is_active: false, deleted_at: deletedAt })
     .eq("id", staffId);
-  if (profileUpdateError) return jsonError("Unable to deactivate and archive the staff profile. The account was not removed.", 500);
+  if (profileUpdateError) {
+    await writeAudit({ actorStaffId: context.staff.id, action: "staff.deleted", entityType: "staff_profile", entityId: staffId, status: "failed", metadata: { role: target.role, email: target.email, reason: "Profile could not be archived" } }).catch(()=>{});
+    return jsonError("Unable to deactivate and archive the staff profile. The account was not removed.", 500);
+  }
 
   if (target.auth_user_id) {
     const { error: authDeleteError } = await admin.auth.admin.deleteUser(target.auth_user_id);
@@ -231,11 +222,14 @@ export async function DELETE(request: NextRequest) {
         .update({ is_active: target.is_active, deleted_at: target.deleted_at })
         .eq("id", staffId);
       if (restoreError) {
-        return jsonError("The sign-in account could not be removed and the staff profile could not be restored. Immediate administrator review is required.", 500);
+        await writeAudit({ actorStaffId: context.staff.id, action: "staff.deleted", entityType: "staff_profile", entityId: staffId, status: "failed", metadata: { role: target.role, email: target.email, reason: "Auth deletion failed and profile restoration failed" } }).catch(()=>{});
+      return jsonError("The sign-in account could not be removed and the staff profile could not be restored. Immediate administrator review is required.", 500);
       }
+      await writeAudit({ actorStaffId: context.staff.id, action: "staff.deleted", entityType: "staff_profile", entityId: staffId, status: "failed", metadata: { role: target.role, email: target.email, reason: "Auth deletion failed; profile restored" } }).catch(()=>{});
       return jsonError("The sign-in account could not be removed. The staff profile was restored; no deletion was completed.", 500);
     }
   }
 
+  await writeAudit({ actorStaffId: context.staff.id, action: "staff.deleted", entityType: "staff_profile", entityId: staffId, status: "successful", metadata: { role: target.role, email: target.email, full_name: target.full_name, archived: true } });
   return Response.json({ ok: true, archived: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
