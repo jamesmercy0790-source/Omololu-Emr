@@ -45,6 +45,7 @@ export async function POST() {
       action: "staff.invitation_accepted",
       entityType: "staff_profile",
       entityId: staff.id,
+      status: "accepted",
       metadata: { email: staff.email },
     });
   } catch {
