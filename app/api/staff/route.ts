@@ -84,6 +84,7 @@ export async function POST(request: NextRequest) {
       await writeAudit({
         actorStaffId: context.staff.id,
         action: "staff.invitation_resent",
+        status: "sent",
         entityType: "staff_profile",
         entityId: existingProfile.id,
         metadata: { role: existingProfile.role },
@@ -135,7 +136,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await writeAudit({ actorStaffId: context.staff.id, action: "staff.invited", entityType: "staff_profile", entityId: profile.id, metadata: { role } });
+    await writeAudit({ actorStaffId: context.staff.id, action: "staff.invited", entityType: "staff_profile", entityId: profile.id, status: "sent", metadata: { role } });
   } catch {
     await admin.from("staff_profiles").update({ is_active: false, deleted_at: new Date().toISOString() }).eq("id", profile.id);
     await admin.auth.admin.updateUserById(invitation.user.id, { ban_duration: "876000h" });
