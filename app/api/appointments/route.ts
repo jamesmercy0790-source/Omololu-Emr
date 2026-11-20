@@ -17,7 +17,8 @@ export async function GET(request: NextRequest) {
   if (to && !Number.isNaN(Date.parse(to))) query = query.lt("scheduled_at", to);
   const { data, error } = await query;
   if (error) return jsonError("Unable to load appointments.", 500);
-  return Response.json({ ok: true, appointments: data ?? [] }, { headers: noStore });
+  const visibleAppointments = context.staff.role === "receptionist" ? (data ?? []).map(({status: _status, ...appointment}) => appointment) : (data ?? []);
+  return Response.json({ ok: true, appointments: visibleAppointments }, { headers: noStore });
 }
 
 export async function POST(request: NextRequest) {

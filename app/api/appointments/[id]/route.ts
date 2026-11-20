@@ -21,6 +21,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     updates.duration_minutes = duration;
   }
   if (typeof body.status === "string") {
+    if (staff.staff.role !== "doctor") return jsonError("Only the doctor can change appointment confirmation or progress status.", 403);
     if (!["scheduled","confirmed","checked_in","in_progress","completed","cancelled","no_show"].includes(body.status)) return jsonError("Invalid appointment status.");
     updates.status = body.status;
   }
