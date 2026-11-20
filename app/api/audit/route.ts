@@ -7,7 +7,7 @@ export async function GET(req:NextRequest){
   if(!context)return jsonError("Authentication required.",401);
   if(context.staff.role!=="doctor")return jsonError("Only the doctor can view the audit log.",403);
   const patientId=req.nextUrl.searchParams.get("patient_id");
-  let query=context.supabase.from("audit_logs").select("id,actor_staff_id,action,entity_type,entity_id,patient_id,metadata,created_at").order("created_at",{ascending:false}).limit(200);
+  let query=context.supabase.from("audit_logs").select("id,actor_staff_id,action,entity_type,entity_id,patient_id,metadata,status,created_at").order("created_at",{ascending:false}).limit(200);
   if(patientId)query=query.eq("patient_id",patientId);
   const {data,error}=await query;
   if(error)return jsonError("Unable to load audit events.",500);
