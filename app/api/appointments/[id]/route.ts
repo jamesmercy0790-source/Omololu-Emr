@@ -31,7 +31,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const { data, error } = await staff.supabase.from("appointments").update(updates).eq("id", id)
     .select("id,patient_id,scheduled_at,duration_minutes,reason,status,notes,assigned_to").maybeSingle();
   if (error || !data) return jsonError(error?.code === "23P01" ? "This reschedule overlaps with another active appointment. Choose a different time." : "Appointment was not found or could not be updated.", error?.code === "23P01" ? 409 : 404);
-  await writeAudit({ actorStaffId: staff.staff.id, action: "appointment.updated", entityType: "appointment", entityId: id, patientId: data.patient_id, metadata: { fields: Object.keys(updates) } });
+  await writeAudit({ actorStaffId: staff.staff.id, action: "appointment.updated", entityType: "appointment", entityId: id, patientId: data.patient_id, status: typeof body.status === "string" ? body.status : "successful", metadata: { fields: Object.keys(updates) } });
   return Response.json({ ok: true, appointment: data }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
 
