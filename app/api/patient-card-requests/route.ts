@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     requested_by: context.staff.id, status: "pending",
   }).select("id").single();
   if (error || !row) return jsonError("Unable to submit the card number change for review.", 500);
-  await writeAudit({ actorStaffId: context.staff.id, action: "patient.card_number_change_requested", entityType: "patient", entityId: patientId, patientId, metadata: { old_card_number: patient.card_number, new_card_number: nextNumber } });
+  await writeAudit({ actorStaffId: context.staff.id, action: "patient.card_number_change_requested", entityType: "patient", entityId: patientId, patientId, status: "pending", metadata: { old_card_number: patient.card_number, new_card_number: nextNumber } });
   return Response.json({ ok: true, request_id: row.id }, { status: 201, headers: { "Cache-Control": "no-store, max-age=0" } });
 }
 
@@ -62,6 +62,6 @@ export async function PATCH(request: NextRequest) {
     status: decision, reviewed_by: context.staff.id, reviewed_at: new Date().toISOString(),
   }).eq("id", requestId).eq("status", "pending");
   if (reviewError) return jsonError("Unable to save the review decision.", 500);
-  await writeAudit({ actorStaffId: context.staff.id, action: "patient.card_number_change_" + decision, entityType: "patient", entityId: change.patient_id, patientId: change.patient_id, metadata: { old_card_number: change.old_card_number, new_card_number: change.new_card_number, request_id: requestId } });
+  await writeAudit({ actorStaffId: context.staff.id, action: "patient.card_number_change_" + decision, entityType: "patient", entityId: change.patient_id, patientId: change.patient_id, status: decision === "approved" ? "accepted" : "rejected", metadata: { old_card_number: change.old_card_number, new_card_number: change.new_card_number, request_id: requestId } });
   return Response.json({ ok: true, decision }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }

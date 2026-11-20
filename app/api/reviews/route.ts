@@ -38,6 +38,6 @@ export async function POST(request: NextRequest) {
     review_note: note || null,
   }).eq("id",id).eq("review_status","pending").select("id,patient_id").maybeSingle();
   if (error || !data) return jsonError("This submission is no longer pending or could not be updated. Refresh the review queue.",409);
-  await writeAudit({actorStaffId:context.staff.id,action:kind==="laboratory_results"?"laboratory.reviewed":"document.reviewed",entityType:kind==="laboratory_results"?"laboratory_result":"patient_document",entityId:id,patientId:data.patient_id,metadata:{decision,note}});
+  await writeAudit({actorStaffId:context.staff.id,action:kind==="laboratory_results"?"laboratory.reviewed":"document.reviewed",entityType:kind==="laboratory_results"?"laboratory_result":"patient_document",entityId:id,patientId:data.patient_id,status:decision==="approved"?"accepted":"rejected",metadata:{decision,note}});
   return Response.json({ok:true,decision},{headers:noStore});
 }

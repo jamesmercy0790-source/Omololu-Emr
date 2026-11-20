@@ -79,6 +79,7 @@ export async function PUT(request: NextRequest) {
     const bytes = sample.Body ? await sample.Body.transformToByteArray() : new Uint8Array();
     if (!validSignature(contentType, bytes)) throw new Error("The uploaded file signature is invalid.");
   } catch {
+    await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", patientId, status: "failed", metadata: { file_name: fileName, reason: "Uploaded file could not be verified in private storage" } }).catch(()=>{});
     return jsonError("The file could not be verified in private storage. Please upload it again.", 422);
   }
 
@@ -102,8 +103,9 @@ export async function PUT(request: NextRequest) {
 
   if (error || !data) {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", patientId, status: "failed", metadata: { file_name: fileName, reason: "Database record could not be saved" } }).catch(()=>{});
     return jsonError("The laboratory record could not be saved. The uploaded file has been removed.", 500);
   }
-  await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", entityId: data.id, patientId });
+  await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", entityId: data.id, patientId, status: "uploaded", metadata: { review_status: staff.staff.role === "doctor" ? "accepted" : "pending" } });
   return Response.json({ ok: true, result: data }, { status: 201, headers: noStore });
 }

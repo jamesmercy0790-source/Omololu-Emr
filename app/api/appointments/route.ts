@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     created_by: context.staff.id,
   }).select("id,patient_id,scheduled_at,duration_minutes,reason,status,notes,assigned_to,created_at,patients(id,card_number,full_name,phone)").single();
   if (error || !appointment) return jsonError(error?.code === "23P01" ? "This time slot overlaps with another active appointment. Choose a different time." : "Unable to create the appointment. Verify the patient and time.", error?.code === "23P01" ? 409 : 500);
-  try { await writeAudit({ actorStaffId: context.staff.id, action: "appointment.created", entityType: "appointment", entityId: appointment.id, patientId }); }
+  try { await writeAudit({ actorStaffId: context.staff.id, action: "appointment.created", entityType: "appointment", entityId: appointment.id, patientId, status: appointment.status || "scheduled" }); }
   catch { return jsonError("The appointment was saved but its audit event failed. Contact the system administrator.", 500); }
   return Response.json({ ok: true, appointment }, { status: 201, headers: noStore });
 }

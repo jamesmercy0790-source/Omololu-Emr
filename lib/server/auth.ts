@@ -75,6 +75,7 @@ export async function writeAudit(input: {
   entityId?: string | null;
   patientId?: string | null;
   metadata?: Record<string, unknown>;
+  status?: string;
 }) {
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from("audit_logs").insert({
@@ -84,6 +85,7 @@ export async function writeAudit(input: {
     entity_id: input.entityId ?? null,
     patient_id: input.patientId ?? null,
     metadata: input.metadata ?? {},
+    status: input.status ?? "successful",
   });
   if (error) throw new Error("The audit event could not be recorded.");
 }

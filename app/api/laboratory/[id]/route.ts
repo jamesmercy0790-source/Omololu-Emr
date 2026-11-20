@@ -10,6 +10,6 @@ export async function PATCH(req:NextRequest,context:{params:Promise<{id:string}>
  if(typeof b.notes==="string")updates.notes=b.notes.trim();
  const {data,error}=await c.supabase.from("laboratory_results").update(updates).eq("id",id).select("id,patient_id,test_name,status,notes,reviewed_at").maybeSingle();
  if(error||!data)return jsonError("Unable to update laboratory result.",500);
- await writeAudit({actorStaffId:c.staff.id,action:"laboratory.reviewed",entityType:"laboratory_result",entityId:id,patientId:data.patient_id});
+ await writeAudit({actorStaffId:c.staff.id,action:"laboratory.reviewed",entityType:"laboratory_result",entityId:id,patientId:data.patient_id,status:b.status==="reviewed"?"accepted":b.status});
  return Response.json({ok:true,result:data},{headers:{"Cache-Control":"no-store, max-age=0"}});
 }
