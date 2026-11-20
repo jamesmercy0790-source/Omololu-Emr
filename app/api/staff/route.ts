@@ -12,6 +12,7 @@ export async function GET() {
   const { data, error } = await context.supabase
     .from("staff_profiles")
     .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at,invitation_accepted_at")
+    .is("deleted_at", null)
     .order("created_at", { ascending: true });
   if (error) return jsonError("Unable to retrieve staff records.", 500);
   return Response.json({ ok: true, staff: data ?? [] }, { headers: { "Cache-Control": "no-store, max-age=0" } });
@@ -213,19 +214,28 @@ export async function DELETE(request: NextRequest) {
     return jsonError("The deletion audit event could not be recorded. No staff account was deleted.", 500);
   }
 
-  const { error: profileDeleteError } = await admin.from("staff_profiles").delete().eq("id", staffId);
-  if (profileDeleteError) return jsonError("Unable to delete the staff profile. The account was not removed.", 500);
+  // Keep the staff profile as a historical reference: clinical records, appointments,
+  // prescriptions and audit entries intentionally reference staff_profiles with RESTRICT.
+  // Removing the row would break those records. Disable and hide the profile, then remove
+  // the Supabase Auth identity so the person can no longer sign in.
+  const deletedAt = new Date().toISOString();
+  const { error: profileUpdateError } = await admin.from("staff_profiles")
+    .update({ is_active: false, deleted_at: deletedAt })
+    .eq("id", staffId);
+  if (profileUpdateError) return jsonError("Unable to deactivate and archive the staff profile. The account was not removed.", 500);
 
   if (target.auth_user_id) {
     const { error: authDeleteError } = await admin.auth.admin.deleteUser(target.auth_user_id);
     if (authDeleteError) {
-      const { error: restoreError } = await admin.from("staff_profiles").insert(target);
+      const { error: restoreError } = await admin.from("staff_profiles")
+        .update({ is_active: target.is_active, deleted_at: target.deleted_at })
+        .eq("id", staffId);
       if (restoreError) {
-        return jsonError("The auth account could not be deleted and the staff profile could not be restored. Immediate administrator review is required.", 500);
+        return jsonError("The sign-in account could not be removed and the staff profile could not be restored. Immediate administrator review is required.", 500);
       }
-      return jsonError("The authentication account could not be deleted. The staff profile was restored; no deletion was completed.", 500);
+      return jsonError("The sign-in account could not be removed. The staff profile was restored; no deletion was completed.", 500);
     }
   }
 
-  return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  return Response.json({ ok: true, archived: true }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
