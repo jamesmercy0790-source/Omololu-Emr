@@ -450,6 +450,25 @@ export default function HealthDesk() {
     }catch(error){notify(error instanceof Error?error.message:"Unable to export the medical record.");}
   }
 
+  async function printPatientRecord(){
+    if(!selectedPatient)return;
+    const printWindow=window.open("about:blank","_blank");
+    if(!printWindow){notify("Allow pop-ups to open the print-ready patient record.");return;}
+    printWindow.document.title=selectedPatient.full_name+" - Medical Record";
+    printWindow.document.body.innerHTML="<p style='font:14px Arial,sans-serif;padding:24px;color:#38536b'>Preparing the print-ready medical record…</p>";
+    try{
+      const response=await fetch("/api/records/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({patient_id:selectedPatient.id}),cache:"no-store"});
+      if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Print preparation failed.");}
+      const blob=await response.blob();
+      const url=URL.createObjectURL(blob);
+      printWindow.location.replace(url);
+      notify("Print-ready medical record opened.");
+    }catch(error){
+      printWindow.close();
+      notify(error instanceof Error?error.message:"Unable to prepare the patient record for printing.");
+    }
+  }
+
   async function signEncounter(encounter:Encounter){
     if(!window.confirm("Sign this consultation? A signed note will be locked against editing."))return;
     try{await api("/api/encounters/"+encounter.id,"PATCH",{action:"sign"});void refreshPatient().catch(()=>notify("Saved, but the patient view could not refresh."));notify("Consultation signed.");}
@@ -535,7 +554,7 @@ export default function HealthDesk() {
         {active==="Patients"&&<>
           
           {selectedPatient?<section className="panel patient-record">
-            <div className="patient-record-toolbar"><button className="text-link" onClick={()=>setSelectedPatient(null)}>← Patient directory</button><div className="toolbar">{["doctor","records_staff","receptionist"].includes(staff?.role||"")&&<button className="btn btn-secondary" onClick={()=>openModal("edit-patient")}><Settings2 size={14}/> Edit details</button>}<button className="btn btn-secondary" onClick={()=>window.print()}><Printer size={14}/> Print record</button><button className="btn btn-secondary" onClick={downloadPatientPdf}><ArrowDownToLine size={14}/> Download PDF</button>{["doctor","records_staff"].includes(staff?.role||"")&&<button className="btn btn-secondary" onClick={()=>openModal("email")}><Mail size={14}/> Email record</button>}{isDoctor&&<button className="btn btn-secondary" onClick={()=>openModal("referral-letter")}><FileText size={14}/> Referral letter</button>}{["doctor","receptionist","records_staff"].includes(staff?.role||"")&&<button className="btn btn-secondary" onClick={()=>openModal("appointment")}><CalendarDays size={14}/> Appointment</button>}</div></div>
+            <div className="patient-record-toolbar"><button className="text-link" onClick={()=>setSelectedPatient(null)}>← Patient directory</button><div className="toolbar">{["doctor","records_staff","receptionist"].includes(staff?.role||"")&&<button className="btn btn-secondary" onClick={()=>openModal("edit-patient")}><Settings2 size={14}/> Edit details</button>}<button className="btn btn-secondary" onClick={printPatientRecord}><Printer size={14}/> Print record</button><button className="btn btn-secondary" onClick={downloadPatientPdf}><ArrowDownToLine size={14}/> Download PDF</button>{["doctor","records_staff"].includes(staff?.role||"")&&<button className="btn btn-secondary" onClick={()=>openModal("email")}><Mail size={14}/> Email record</button>}{isDoctor&&<button className="btn btn-secondary" onClick={()=>openModal("referral-letter")}><FileText size={14}/> Referral letter</button>}{["doctor","receptionist","records_staff"].includes(staff?.role||"")&&<button className="btn btn-secondary" onClick={()=>openModal("appointment")}><CalendarDays size={14}/> Appointment</button>}</div></div>
             <div className="patient-identity"><div className="avatar patient-avatar-large">{initials(selectedPatient.full_name)}</div><div className="patient-identity-copy"><div className="eyebrow">PATIENT RECORD · {selectedPatient.card_number}</div><h2>{selectedPatient.full_name}</h2><div className="patient-meta">{ageOf(selectedPatient.date_of_birth)} years <span>·</span>{selectedPatient.gender||"Gender not recorded"}<span>·</span>{selectedPatient.category} patient<span>·</span>{selectedPatient.phone||"No phone"}</div></div><div className="patient-identity-status"><Status value={selectedPatient.status}/></div></div>
             <div className="record-tabs" role="tablist" aria-label="Patient record sections">{visiblePatientTabs.map(t=><button key={t} role="tab" aria-selected={tab===t} className={"record-tab "+(tab===t?"active":"")} onClick={()=>selectTab(t)}>{t}</button>)}</div>
             {tab==="Summary"&&<div className="record-content">
