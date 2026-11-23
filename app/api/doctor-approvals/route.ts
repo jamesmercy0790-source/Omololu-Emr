@@ -44,6 +44,7 @@ export async function PATCH(req:NextRequest){
   return Response.json({ok:true,decision},{headers:noStore});
  }
  const payload=editedPayload??request.payload as Record<string,unknown>;
+ let referralResult:{document_id:string;download_url:string}|null=null;
  const {data:claimed,error:claimError}=await admin.from("doctor_approval_requests").update({status:"approved",reviewed_by:c.staff.id,reviewed_at:new Date().toISOString(),review_note:typeof b?.review_note==="string"?b.review_note.trim().slice(0,1000):null}).eq("id",id).eq("status","pending").select("id").maybeSingle();
  if(claimError||!claimed)return jsonError("This request has already been reviewed.",409);
  try{
@@ -54,7 +55,7 @@ export async function PATCH(req:NextRequest){
    const {error}=await admin.from("prescriptions").insert({patient_id:patientId,encounter_id:typeof payload.encounter_id==="string"?payload.encounter_id:null,prescribed_by:c.staff.id,medication_catalog_id:typeof payload.medication_catalog_id==="string"?payload.medication_catalog_id:null,medication_name:medication,dosage:typeof payload.dosage==="string"?payload.dosage.trim():null,route:typeof payload.route==="string"?payload.route.trim():null,frequency:typeof payload.frequency==="string"?payload.frequency.trim():null,duration:typeof payload.duration==="string"?payload.duration.trim():null,quantity:typeof payload.quantity==="string"?payload.quantity.trim():null,refills,instructions:typeof payload.instructions==="string"?payload.instructions.trim():null});
    if(error)throw new Error("The approved prescription could not be created.");
   }else if(type==="referral.create"){
-   const result=await createReferralDocument(c.supabase,c.staff.id,"Dr. Omololu-Aso",payload);
+   const result=await createReferralDocument(c.supabase,c.staff.id,"Dr. Omololu-Aso",payload);referralResult={document_id:result.document_id,download_url:result.download_url};
    await writeAudit({actorStaffId:c.staff.id,action:"referral_letter.created",entityType:"patient_document",entityId:result.document_id,patientId:result.patient_id,metadata:{facility:result.facility,urgency:result.urgency,approved_request_id:id}});
   }else if(type==="appointment.create"){
    const patientId=String(payload.patient_id||""),scheduledAt=String(payload.scheduled_at||""),duration=Number(payload.duration_minutes||30);
@@ -92,7 +93,7 @@ export async function PATCH(req:NextRequest){
    const {error}=await admin.from("medication_catalog").update({is_active:payload.is_active}).eq("id",medicationId);if(error)throw new Error("The approved medication update could not be saved.");
   }else throw new Error("Unsupported approval request type.");
   await writeAudit({actorStaffId:c.staff.id,action:"doctor_approval.approved",entityType:"doctor_approval_request",entityId:id,status:"accepted",patientId:typeof payload.patient_id==="string"?payload.patient_id:null,metadata:{request_type:request.request_type}});
-  return Response.json({ok:true,decision},{headers:noStore});
+  return Response.json({ok:true,decision,...(referralResult??{})},{headers:noStore});
  }catch(error){
   await admin.from("doctor_approval_requests").update({status:"pending",reviewed_by:null,reviewed_at:null,review_note:null}).eq("id",id).eq("status","approved");
   return jsonError(error instanceof Error?error.message:"The approved action could not be completed. The request remains pending.",500);
