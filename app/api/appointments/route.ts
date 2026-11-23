@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store, max-age=0" };
@@ -32,6 +32,13 @@ export async function POST(request: NextRequest) {
   const duration = Number(body.duration_minutes ?? 30);
   if (!patientId || Number.isNaN(Date.parse(scheduledAt))) return jsonError("Select a patient and a valid appointment date/time.");
   if (!Number.isInteger(duration) || duration < 5 || duration > 480) return jsonError("Appointment duration must be between 5 and 480 minutes.");
+  if(context.staff.role==="doctor"&&!isPrimaryDoctor(context)){
+    const payload={patient_id:patientId,scheduled_at:new Date(scheduledAt).toISOString(),duration_minutes:duration,reason:typeof body.reason==="string"?body.reason.trim():"",notes:typeof body.notes==="string"?body.notes.trim():""};
+    const {data:request,error:requestError}=await context.supabase.from("doctor_approval_requests").insert({request_type:"appointment.create",payload,requested_by:context.staff.id}).select("id").single();
+    if(requestError||!request)return jsonError("Unable to submit the appointment for primary doctor approval.",500);
+    await writeAudit({actorStaffId:context.staff.id,action:"appointment.submitted_for_approval",entityType:"doctor_approval_request",entityId:request.id,patientId,status:"pending"});
+    return Response.json({ok:true,submitted_for_approval:true,request_id:request.id},{status:202,headers:noStore});
+  }
   const { data: appointment, error } = await context.supabase.from("appointments").insert({
     patient_id: patientId,
     scheduled_at: new Date(scheduledAt).toISOString(),
