@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store, max-age=0" };
@@ -88,9 +88,9 @@ export async function PUT(request: NextRequest) {
     laboratory_name: typeof body.laboratory_name === "string" ? body.laboratory_name.trim() : null,
     result_date: typeof body.result_date === "string" && !Number.isNaN(Date.parse(body.result_date)) ? body.result_date : new Date().toISOString().slice(0,10),
     status: "uploaded",
-    review_status: staff.staff.role === "doctor" ? "approved" : "pending",
-    reviewed_by: staff.staff.role === "doctor" ? staff.staff.id : null,
-    reviewed_at: staff.staff.role === "doctor" ? new Date().toISOString() : null,
+    review_status: isPrimaryDoctor(staff) ? "approved" : "pending",
+    reviewed_by: isPrimaryDoctor(staff) ? staff.staff.id : null,
+    reviewed_at: isPrimaryDoctor(staff) ? new Date().toISOString() : null,
     storage_key: key,
     original_file_name: fileName,
     content_type: contentType,
@@ -104,6 +104,6 @@ export async function PUT(request: NextRequest) {
     await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", patientId, status: "failed", metadata: { file_name: fileName, reason: "Database record could not be saved" } }).catch(()=>{});
     return jsonError("The laboratory record could not be saved. The uploaded file has been removed.", 500);
   }
-  await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", entityId: data.id, patientId, status: "uploaded", metadata: { review_status: staff.staff.role === "doctor" ? "accepted" : "pending" } });
+  await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", entityId: data.id, patientId, status: "uploaded", metadata: { review_status: isPrimaryDoctor(staff) ? "accepted" : "pending" } });
   return Response.json({ ok: true, result: data }, { status: 201, headers: noStore });
 }
