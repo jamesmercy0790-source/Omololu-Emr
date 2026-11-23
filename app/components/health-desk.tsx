@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import {
-  Activity, AlertCircle, ArrowDownToLine, ArrowRight, CalendarDays, Check, FileCheck,
+  Activity, AlertCircle, ArrowDownToLine, ArrowRight, CalendarDays, Check, FileCheck, Pencil,
   ChevronRight, ClipboardList, Clock3, FileText, FlaskConical, FolderHeart,
   HeartPulse, LayoutDashboard, LogOut, Mail, Menu, Plus, Printer, Search, Settings2,
   ShieldCheck, Upload, UserCog, UserPlus, Users, X
@@ -178,8 +178,10 @@ export default function HealthDesk() {
   const [medicationCatalog,setMedicationCatalog]=useState<RecordItem[]>([]);
   const [patientPrescriptions,setPatientPrescriptions]=useState<RecordItem[]>([]);
   const [staffList,setStaffList]=useState<Staff[]>([]);
-  const [reviewQueue,setReviewQueue]=useState<{laboratory:RecordItem[];documents:RecordItem[];encounters:RecordItem[]}>({laboratory:[],documents:[],encounters:[]});
+  const [reviewQueue,setReviewQueue]=useState<{laboratory:RecordItem[];documents:RecordItem[];encounters:RecordItem[];referrals:RecordItem[]}>({laboratory:[],documents:[],encounters:[],referrals:[]});
   const [cardRequests,setCardRequests]=useState<RecordItem[]>([]);
+  const [referralEdits,setReferralEdits]=useState<Record<string,RecordItem>>({});
+  const [editingReferralIds,setEditingReferralIds]=useState<string[]>([]);
   const [counts,setCounts]=useState({patients:0,upcoming_appointments:0,laboratory_results:0,consultations:0});
   const [query,setQuery]=useState("");
   const [prescriptionPatientQuery,setPrescriptionPatientQuery]=useState("");
@@ -223,7 +225,7 @@ export default function HealthDesk() {
   const refreshPrescriptions=useCallback(async()=>{const r=await api("/api/prescriptions");setPrescriptions(r.prescriptions??[]);},[]);
   const refreshMedicationCatalog=useCallback(async()=>{const r=await api("/api/medications");setMedicationCatalog(r.medications??[]);},[]);
   const refreshStaff=useCallback(async()=>{if(staff?.role!=="doctor")return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role]);
-  const refreshReviews=useCallback(async()=>{if(staff?.role!=="doctor")return;const r=await api("/api/reviews");setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]});},[staff?.role]);
+  const refreshReviews=useCallback(async()=>{if(staff?.role!=="doctor")return;const [r,referrals]=await Promise.all([api("/api/reviews"),api("/api/referrals")]);setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[],referrals:referrals.referrals??[]});},[staff?.role]);
 
   useEffect(()=>{
     let cancelled=false;
@@ -436,7 +438,7 @@ export default function HealthDesk() {
         if(!selectedPatient)throw new Error("Select a patient first.");
         const referral=await api("/api/referrals","POST",{...form,patient_id:selectedPatient.id});
         if(referral.download_url){const link=document.createElement("a");link.href=referral.download_url;link.target="_blank";link.rel="noopener noreferrer";link.click();}
-        await refreshPatient();setModal(null);notify("Referral letter generated, saved, and downloaded as a PDF.");
+        await refreshPatient();setModal(null);notify(referral.pending_approval?"Referral submitted to Dr. Omololu-Aso for approval.":"Referral letter generated, saved, and downloaded as a PDF.");
       }else if(modal==="email"){
         await api("/api/records/email","POST",{patient_id:form.patient_id||selectedPatient?.id,recipient_email:form.recipient_email,document_type:form.document_type||"medical_record",prescription_id:form.prescription_id||null,subject:form.email_subject,message:form.email_message});
         setModal(null);notify(form.document_type==="prescription"?"Prescription emailed successfully.":"Medical record emailed successfully.");
@@ -507,6 +509,15 @@ export default function HealthDesk() {
     if(!window.confirm("Cancel this appointment for "+(a.patients?.full_name||"this patient")+"?"))return;
     await updateAppointmentStatus(a,"cancelled");
   }
+  async function reviewReferral(item:RecordItem,decision:"approved"|"rejected"){
+    try{
+      const edited=referralEdits[item.id]||item.payload||{};
+      const result=await api("/api/referrals/review","POST",{request_id:item.id,decision,edited_payload:edited,note:decision==="rejected"?"Returned by primary doctor":""});
+      if(result.download_url){const link=document.createElement("a");link.href=result.download_url;link.target="_blank";link.rel="noopener noreferrer";link.click();}
+      await refreshReviews();notify(decision==="approved"?"Referral approved, edited and generated on the hospital letterhead.":"Referral request rejected.");
+    }catch(error){notify(error instanceof Error?error.message:"Unable to review referral.");}
+  }
+
   async function reviewSubmission(kind:"laboratory"|"document",id:string,decision:"approved"|"rejected"){
     const note=decision==="rejected"?window.prompt("Reason for returning this submission to staff:")||"":"";
     if(decision==="rejected"&&note.trim().length<3){notify("A short reason is required before returning a submission.");return;}
