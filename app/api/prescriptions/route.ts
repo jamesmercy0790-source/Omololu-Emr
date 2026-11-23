@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit };
+import { createSupabaseAdminClient } from "@/lib/supabase/admin"; from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +9,15 @@ export async function GET(request: NextRequest) {
   if (!staff) return jsonError("Authentication required.", 401);
   if (!["doctor","nurse","records_staff","pharmacy_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view prescriptions.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
-  let query = staff.supabase.from("prescriptions").select("*,patients(full_name,card_number)").order("created_at", { ascending: false }).limit(200);
+  if(staff.staff.role==="pharmacy_staff"){
+    const admin=createSupabaseAdminClient();
+    let pharmacyQuery=admin.from("prescriptions").select("id,patient_id,medication_name,dosage,route,frequency,duration,quantity,refills,instructions,status,created_at,patients(full_name,card_number)").order("created_at",{ascending:false}).limit(200);
+    if(patientId)pharmacyQuery=pharmacyQuery.eq("patient_id",patientId);
+    const {data,error}=await pharmacyQuery;
+    if(error)return jsonError("Unable to retrieve pharmacy prescriptions.",500);
+    return Response.json({ok:true,prescriptions:data??[]},{headers:{"Cache-Control":"no-store, max-age=0"}});
+  }
+  let query = staff.supabase.from("prescriptions").select("*").order("created_at", { ascending: false }).limit(200);
   if (patientId) query = query.eq("patient_id", patientId);
   const { data, error } = await query;
   if (error) return jsonError("Unable to retrieve prescriptions.", 500);
