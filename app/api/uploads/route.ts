@@ -121,9 +121,9 @@ export async function PUT(request: NextRequest) {
         ...common,
         document_type: typeof body.document_type === "string" ? body.document_type.trim().slice(0,80) || "General" : "General",
         description: typeof body.description === "string" ? body.description.trim().slice(0,2000) || null : null,
-        review_status: staff.staff.role === "doctor" ? "approved" : "pending",
-        reviewed_by: staff.staff.role === "doctor" ? staff.staff.id : null,
-        reviewed_at: staff.staff.role === "doctor" ? new Date().toISOString() : null,
+        review_status: isPrimaryDoctor(staff) ? "approved" : "pending",
+        reviewed_by: isPrimaryDoctor(staff) ? staff.staff.id : null,
+        reviewed_at: isPrimaryDoctor(staff) ? new Date().toISOString() : null,
       }).select("id,patient_id,document_type,description,review_status,original_file_name,content_type,file_size_bytes,created_at").single();
 
   if (insert.error || !insert.data) {
