@@ -206,13 +206,13 @@ export default function HealthDesk() {
   const [toast,setToast]=useState("");
   const [mobileOpen,setMobileOpen]=useState(false);
   const [appointmentDate,setAppointmentDate]=useState(localDateString());
-  const [clockNow,setClockNow]=useState(Date.now());
+  const [clockNow,setClockNow]=useState(0);
   const notifiedAppointments=useRef<Set<string>>(new Set());
   const [approvalRequests,setApprovalRequests]=useState<RecordItem[]>([]);
   const [calendarMode,setCalendarMode]=useState<"day"|"week">("day");
 
   const notify=(message:string)=>{setToast(message);window.setTimeout(()=>setToast(""),3500);};
-  useEffect(()=>{const timer=window.setInterval(()=>setClockNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
+  useEffect(()=>{setClockNow(Date.now());const timer=window.setInterval(()=>setClockNow(Date.now()),60000);return()=>window.clearInterval(timer);},[]);
   useEffect(()=>{if(typeof window==="undefined"||!("Notification" in window)||Notification.permission!=="granted")return;for(const item of appointments){if(!["scheduled","confirmed"].includes(item.status)||notifiedAppointments.current.has(item.id))continue;const minutes=Math.floor((new Date(item.scheduled_at).getTime()-clockNow)/60000);if(minutes>=0&&minutes<=30){new Notification("Omololu Hospital appointment reminder",{body:(item.patients?.full_name||"Patient")+" appointment starts in "+minutes+" minutes."});notifiedAppointments.current.add(item.id);}}},[appointments,clockNow]);
   async function enableAppointmentNotifications(){if(!("Notification" in window)){notify("This browser does not support desktop notifications.");return;}const permission=await Notification.requestPermission();notify(permission==="granted"?"Appointment reminders enabled.":"Notification permission was not granted.");}
   const setValue=(key:string,value:string)=>{setForm(current=>({...current,[key]:value}));if(key==="diagnosis_name"){if(value.trim().length>1)api("/api/diagnoses?q="+encodeURIComponent(value)).then(r=>setDiagnosisSuggestions(r.diagnoses??[])).catch(()=>setDiagnosisSuggestions([]));else setDiagnosisSuggestions([]);}};
@@ -223,7 +223,7 @@ export default function HealthDesk() {
   const refreshOverview=useCallback(async()=>{const r=await api("/api/overview");setCounts(r.counts);},[]);
   const refreshPrescriptions=useCallback(async()=>{const r=await api("/api/prescriptions");setPrescriptions(r.prescriptions??[]);},[]);
   const refreshMedicationCatalog=useCallback(async()=>{const r=await api("/api/medications");setMedicationCatalog(r.medications??[]);},[]);
-  const refreshStaff=useCallback(async()=>{if(!staff?.is_primary_doctor)return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role]);
+  const refreshStaff=useCallback(async()=>{if(!staff?.is_primary_doctor)return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role,staff?.is_primary_doctor]);
   const refreshReviews=useCallback(async()=>{if(staff?.role!=="doctor")return;const r=await api("/api/reviews");setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]});},[staff?.role]);
 
   useEffect(()=>{
