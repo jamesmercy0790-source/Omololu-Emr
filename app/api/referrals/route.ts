@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
   if(diagnosis)section("Working diagnosis",diagnosis);
   section("Relevant clinical summary",summary);
   doc.moveDown(1.2).font("Helvetica").fontSize(10).fillColor("#243746").text("Thank you for assessing this patient and providing the necessary care. Kindly share your findings and recommendations with Omololu Hospital.");
-  doc.moveDown(2).font("Helvetica-Bold").fontSize(10).text(context.staff.full_name);
+  doc.moveDown(2).font("Helvetica-Bold").fontSize(10).text(context.staff.is_primary_doctor?"Dr. Omololu-Aso":context.staff.full_name);
   doc.font("Helvetica").fontSize(9).text("Authorized clinician · Omololu Hospital");
   doc.end();
   const bytes=await complete;
