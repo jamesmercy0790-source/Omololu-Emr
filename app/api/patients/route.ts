@@ -7,6 +7,7 @@ const noStore = { "Cache-Control": "no-store, max-age=0" };
 export async function GET(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
+  if(!["doctor","records_staff","receptionist","nurse","laboratory_staff"].includes(context.staff.role))return jsonError("You do not have permission to view patient records.",403);
   const search = request.nextUrl.searchParams.get("q")?.trim();
   const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get("limit") || 100), 1), 200);
   let query = context.supabase.from("patients")
