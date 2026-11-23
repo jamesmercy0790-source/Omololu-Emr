@@ -9,16 +9,17 @@ import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-const allowed = new Set(["application/pdf"]);
+const allowed = new Set(["application/pdf", "image/jpeg", "image/png"]);
 const maxBytes = 15 * 1024 * 1024;
 const noStore = { "Cache-Control": "no-store, max-age=0" };
 
 function extension(type: string) {
-  return "pdf";
+  return type === "application/pdf" ? "pdf" : type === "image/png" ? "png" : "jpg";
 }
 function validSignature(type: string, bytes: Uint8Array) {
   if (type === "application/pdf") return new TextDecoder().decode(bytes.slice(0, 4)) === "%PDF";
-  return false;
+  if (type === "image/png") return bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i) => bytes[i] === v);
+  return type === "image/jpeg" && bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
 }
 function permitted(kind: string, role: string) {
   return kind === "document"
@@ -38,8 +39,8 @@ export async function POST(request: NextRequest) {
   const contentType = typeof body.content_type === "string" ? body.content_type.toLowerCase() : "";
   const size = Number(body.file_size_bytes);
   const testName = typeof body.test_name === "string" ? body.test_name.trim().slice(0,160) : "";
-  if (!patientId || !fileName || !allowed.has(contentType) || !Number.isInteger(size) || size < 1 || size > maxBytes) {
-    return jsonError("Patient, valid file name and a PDF file up to 15 MB are required.");
+  if (!patientId || !fileName || !allowed.has(contentType) || (kind === "laboratory" && contentType !== "application/pdf") || !Number.isInteger(size) || size < 1 || size > maxBytes) {
+    return jsonError("Patient, valid file name and a PDF file for laboratory results, or a PDF/PNG/JPEG document up to 15 MB are required.");
   }
   if (kind === "laboratory" && testName.length < 2) return jsonError("Enter the laboratory test name.");
   const { data: patient } = await staff.supabase.from("patients").select("id").eq("id", patientId).maybeSingle();
