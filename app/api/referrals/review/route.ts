@@ -11,6 +11,7 @@ export async function POST(request:NextRequest){
   if(!context)return jsonError("Authentication required.",401);
   if(context.staff.role!=="doctor"||!context.staff.is_primary_doctor)return jsonError("Only the primary doctor can approve referral letters.",403);
   const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
+  if(!body)return jsonError("Invalid request body.");
   const requestId=typeof body?.request_id==="string"?body.request_id:"";
   const decision=body?.decision==="approved"?"approved":body?.decision==="rejected"?"rejected":null;
   const note=typeof body?.note==="string"?body.note.trim().slice(0,1000):"";
