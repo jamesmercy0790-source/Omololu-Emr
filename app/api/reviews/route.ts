@@ -22,7 +22,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can review staff submissions.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the primary doctor can review staff submissions.", 403);
   const body = await request.json().catch(()=>null) as Record<string,unknown>|null;
   const kind = body?.kind === "laboratory" ? "laboratory_results" : body?.kind === "document" ? "patient_documents" : null;
   const id = typeof body?.id === "string" ? body.id : "";
