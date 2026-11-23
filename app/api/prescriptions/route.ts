@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   if (!staff) return jsonError("Authentication required.", 401);
   if (!["doctor","nurse","records_staff","pharmacy_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view prescriptions.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
-  let query = staff.supabase.from("prescriptions").select("*").order("created_at", { ascending: false }).limit(200);
+  let query = staff.supabase.from("prescriptions").select("*,patients(full_name,card_number)").order("created_at", { ascending: false }).limit(200);
   if (patientId) query = query.eq("patient_id", patientId);
   const { data, error } = await query;
   if (error) return jsonError("Unable to retrieve prescriptions.", 500);
