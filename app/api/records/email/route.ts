@@ -1,5 +1,8 @@
 import { NextRequest } from "next/server";
 import nodemailer from "nodemailer";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getR2BucketName, getR2Client } from "@/lib/server/r2";
+import { createZip } from "@/lib/server/zip";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 import { createPatientPdf } from "@/lib/server/patient-pdf";
 import { createPrescriptionPdf } from "@/lib/server/prescription-pdf";
@@ -49,11 +52,34 @@ export async function POST(request: NextRequest) {
       entityType = "patient";
       entityId = patient.id;
     }
+    const attachments:Array<{filename:string;content:Buffer;contentType:string}>=[{filename:attachmentName,content:bytes,contentType:"application/pdf"}];
+    let laboratoryCount=0;
+    if(documentType==="medical_record"){
+      const {data:labRows,error:labError}=await staff.supabase.from("laboratory_results").select("storage_key,original_file_name,content_type").eq("patient_id",patient.id).eq("review_status","approved").order("result_date",{ascending:false}).limit(100);
+      if(labError)return jsonError("Unable to collect the approved laboratory reports for email.",500);
+      if((labRows??[]).length){
+        const entries:Array<{name:string;data:Buffer}>=[];
+        let totalBytes=0;
+        for(const [index,row] of (labRows??[]).entries()){
+          const object=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:row.storage_key}));
+          if(!object.Body)throw new Error("An approved laboratory report could not be read from secure storage.");
+          const data=Buffer.from(await object.Body.transformToByteArray());
+          totalBytes+=data.byteLength;
+          if(totalBytes>50*1024*1024)throw new Error("The approved laboratory reports exceed the 50 MB email attachment limit.");
+          const original=String(row.original_file_name||("laboratory-result-"+(index+1)+".pdf")).replace(/[\\/\\:*?"<>|]/g,"_");
+          entries.push({name:String(index+1).padStart(2,"0")+"_"+original,data});
+        }
+        const archive=createZip(entries);
+        attachments.push({filename:(patient.full_name.replace(/[^a-z0-9-_]+/gi,"_")||"patient")+"_laboratory_results.zip",content:archive,contentType:"application/zip"});
+        laboratoryCount=entries.length;
+      }
+    }
     const port = Number(SMTP_PORT);
     if (!Number.isInteger(port) || port < 1 || port > 65535) return jsonError("The configured SMTP port is invalid.", 503);
     const transporter = nodemailer.createTransport({ host: SMTP_HOST, port, secure: port === 465, auth: { user: SMTP_USER, pass: SMTP_PASSWORD }, tls: { minVersion: "TLSv1.2" }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 });
-    await transporter.sendMail({ from: EMAIL_FROM_ADDRESS, to: recipient, subject, text: message || "Please find the requested confidential medical document attached.", attachments: [{ filename: attachmentName, content: bytes, contentType: "application/pdf" }] });
-    await writeAudit({ actorStaffId: staff.staff.id, action: auditAction, entityType, entityId, patientId: patient.id, metadata: { recipient, subject, documentType } });
+    const emailText=(message || "Please find the requested confidential medical document attached.")+(laboratoryCount?"\n\nApproved laboratory reports are included in the attached ZIP archive ("+laboratoryCount+" files).":"");
+    await transporter.sendMail({ from: EMAIL_FROM_ADDRESS, to: recipient, subject, text: emailText, attachments });
+    await writeAudit({ actorStaffId: staff.staff.id, action: auditAction, entityType, entityId, patientId: patient.id, metadata: { recipient, subject, documentType, laboratory_zip_count: laboratoryCount } });
     return Response.json({ ok: true, message: "The email was accepted by the configured mail server." }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     return jsonError(error instanceof Error ? error.message : "The medical document email could not be sent.", 502);
