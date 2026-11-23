@@ -58,7 +58,7 @@ export async function getStaffContext(): Promise<StaffContext | null> {
       if (!concurrentSession) return null;
     }
   }
-  return { supabase, user: { id: user.id, email: user.email }, staff };
+  return { supabase, user: { id: user.id, email: user.email }, staff: { ...staff, full_name: staff.is_primary_doctor ? "Dr. Omololu-Aso" : staff.full_name } };
 }
 
 export function jsonError(message: string, status = 400) {
