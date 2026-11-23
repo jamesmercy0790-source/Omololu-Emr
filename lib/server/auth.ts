@@ -2,11 +2,11 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export type StaffRole = "doctor" | "records_staff" | "laboratory_staff" | "receptionist" | "nurse";
+export type StaffRole = "doctor" | "records_staff" | "laboratory_staff" | "receptionist" | "nurse" | "pharmacy_staff";
 export type StaffContext = {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   user: { id: string; email?: string };
-  staff: { id: string; full_name: string; email: string; role: StaffRole; is_active: boolean };
+  staff: { id: string; full_name: string; email: string; role: StaffRole; is_active: boolean; is_primary_doctor: boolean };
 };
 
 export async function getStaffContext(): Promise<StaffContext | null> {
@@ -16,7 +16,7 @@ export async function getStaffContext(): Promise<StaffContext | null> {
 
   const { data: staff, error } = await supabase
     .from("staff_profiles")
-    .select("id,full_name,email,role,is_active")
+    .select("id,full_name,email,role,is_active,is_primary_doctor")
     .eq("auth_user_id", user.id)
     .eq("is_active", true)
     .maybeSingle();
@@ -88,4 +88,8 @@ export async function writeAudit(input: {
     status: input.status ?? "successful",
   });
   if (error) throw new Error("The audit event could not be recorded.");
+}
+
+export function isPrimaryDoctor(context: StaffContext) {
+  return context.staff.role === "doctor" && context.staff.is_primary_doctor === true;
 }
