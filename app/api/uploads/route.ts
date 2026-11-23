@@ -23,8 +23,8 @@ function validSignature(type: string, bytes: Uint8Array) {
 }
 function permitted(kind: string, role: string) {
   return kind === "document"
-    ? ["doctor","records_staff","laboratory_staff","nurse"].includes(role)
-    : kind === "laboratory" && ["doctor","laboratory_staff"].includes(role);
+    ? ["doctor","associate_doctor","records_staff","laboratory_staff","nurse"].includes(role)
+    : kind === "laboratory" && ["doctor","associate_doctor","laboratory_staff"].includes(role);
 }
 
 export async function POST(request: NextRequest) {
@@ -40,8 +40,9 @@ export async function POST(request: NextRequest) {
   const size = Number(body.file_size_bytes);
   const testName = typeof body.test_name === "string" ? body.test_name.trim().slice(0,160) : "";
   if (!patientId || !fileName || !allowed.has(contentType) || !Number.isInteger(size) || size < 1 || size > maxBytes) {
-    return jsonError("Patient, valid file name and a PDF, PNG or JPEG file up to 15 MB are required.");
+    return jsonError("Patient, valid file name and a supported file up to 15 MB are required.");
   }
+  if(kind==="laboratory"&&(contentType!=="application/pdf"||!fileName.toLowerCase().endsWith(".pdf")))return jsonError("Laboratory results must be PDF files only.");
   if (kind === "laboratory" && testName.length < 2) return jsonError("Enter the laboratory test name.");
   const { data: patient } = await staff.supabase.from("patients").select("id").eq("id", patientId).maybeSingle();
   if (!patient) return jsonError("Patient not found.", 404);
@@ -89,6 +90,7 @@ export async function PUT(request: NextRequest) {
   if (!patientId || !key.startsWith(prefix) || !fileName || !allowed.has(contentType) || !Number.isInteger(size) || size < 1 || size > maxBytes) {
     return jsonError("Invalid upload confirmation details.");
   }
+  if(kind==="laboratory"&&(contentType!=="application/pdf"||!fileName.toLowerCase().endsWith(".pdf")))return jsonError("Laboratory results must be PDF files only.");
   if (kind === "laboratory" && testName.length < 2) return jsonError("Enter the laboratory test name.");
   const client = getR2Client();
   const bucket = getR2BucketName();
@@ -112,9 +114,9 @@ export async function PUT(request: NextRequest) {
         laboratory_name: typeof body.laboratory_name === "string" ? body.laboratory_name.trim().slice(0,160) || null : null,
         result_date: typeof body.result_date === "string" && !Number.isNaN(Date.parse(body.result_date)) ? body.result_date : new Date().toISOString().slice(0,10),
         status: "uploaded",
-        review_status: staff.staff.role === "doctor" ? "approved" : "pending",
-        reviewed_by: staff.staff.role === "doctor" ? staff.staff.id : null,
-        reviewed_at: staff.staff.role === "doctor" ? new Date().toISOString() : null,
+        review_status: staff.staff.is_primary_doctor ? "approved" : "pending",
+        reviewed_by: staff.staff.is_primary_doctor ? staff.staff.id : null,
+        reviewed_at: staff.staff.is_primary_doctor ? new Date().toISOString() : null,
         notes: typeof body.notes === "string" ? body.notes.trim().slice(0,2000) || null : null,
       }).select("id,patient_id,test_name,category,laboratory_name,result_date,status,review_status,original_file_name,content_type,file_size_bytes,created_at").single()
     : await staff.supabase.from("patient_documents").insert({
