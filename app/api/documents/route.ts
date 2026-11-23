@@ -15,7 +15,7 @@ function validSignature(type: string, bytes: Uint8Array) {
 export async function GET(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (!["doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You do not have permission to view patient documents.", 403);
+  if (!["doctor","associate_doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You do not have permission to view patient documents.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
   let query = staff.supabase.from("patient_documents").select("id,patient_id,document_type,description,original_file_name,content_type,file_size_bytes,uploaded_by,review_status,review_note,reviewed_at,created_at").order("created_at",{ascending:false}).limit(200);
   if (patientId) query = query.eq("patient_id",patientId);
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.",401);
-  if (!["doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You cannot upload patient documents.",403);
+  if (!["doctor","associate_doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You cannot upload patient documents.",403);
   let body:Record<string,unknown>;
   try{body=await request.json();}catch{return jsonError("Invalid request body.");}
   const patientId=typeof body.patient_id==="string"?body.patient_id:"";
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const staff=await getStaffContext();
   if(!staff) return jsonError("Authentication required.",401);
-  if(!["doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You cannot finalize patient documents.",403);
+  if(!["doctor","associate_doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You cannot finalize patient documents.",403);
   let body:Record<string,unknown>;
   try{body=await request.json();}catch{return jsonError("Invalid request body.");}
   const patientId=typeof body.patient_id==="string"?body.patient_id:"";
