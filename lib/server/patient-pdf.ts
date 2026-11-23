@@ -2,6 +2,7 @@ import "server-only";
 import PDFDocument from "pdfkit";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type DbRow = Record<string, unknown>;
@@ -82,9 +83,13 @@ export async function createPatientPdf(
 
   let favicon: Buffer | null = null;
   try {
-    const response = await fetch("https://omololuhospital.com/photo_2026-09-26_02-25-49.jpg", { cache: "no-store" });
-    if (response.ok) favicon = Buffer.from(await response.arrayBuffer());
-  } catch { /* Do not substitute a text logo when the official favicon cannot be reached. */ }
+    const admin=createSupabaseAdminClient();
+    const {data:branding}=await admin.from("hospital_branding").select("logo_storage_key").eq("id",1).maybeSingle();
+    if(branding?.logo_storage_key){
+      const object=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:branding.logo_storage_key}));
+      if(object.Body&&["image/png","image/jpeg"].includes(object.ContentType||""))favicon=Buffer.from(await object.Body.transformToByteArray());
+    }
+  } catch { /* Keep the letterhead text clean if no supported logo is available. */ }
   const letterheadTop = doc.y;
   if (favicon) { try { doc.image(favicon, 54, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
   doc.fillColor(blue).font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL", 96, letterheadTop + 1, { width: 445, align: "center" });
