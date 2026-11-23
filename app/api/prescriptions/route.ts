@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (!["doctor","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view prescriptions.", 403);
+  if (!["doctor","associate_doctor","nurse","records_staff","pharmacy_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view prescriptions.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
   let query = staff.supabase.from("prescriptions").select("*").order("created_at", { ascending: false }).limit(200);
   if (patientId) query = query.eq("patient_id", patientId);
