@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,13 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   const { id } = await context.params;
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
-  if ("card_number" in body && staff.staff.role !== "doctor") return jsonError("Patient card number changes must be approved by the doctor.", 403);
+  if(staff.staff.role==="doctor"&&!isPrimaryDoctor(staff)){
+    const {data:request,error:requestError}=await staff.supabase.from("doctor_approval_requests").insert({request_type:"patient.update",payload:{patient_id:id,updates:body},requested_by:staff.staff.id}).select("id").single();
+    if(requestError||!request)return jsonError("Unable to submit patient changes for primary doctor approval.",500);
+    await writeAudit({actorStaffId:staff.staff.id,action:"patient.update_submitted_for_approval",entityType:"doctor_approval_request",entityId:request.id,patientId:id,status:"pending"});
+    return Response.json({ok:true,submitted_for_approval:true,request_id:request.id},{status:202,headers:{"Cache-Control":"no-store, max-age=0"}});
+  }
+  if ("card_number" in body && (!isPrimaryDoctor(staff) && staff.staff.role !== "records_staff" && staff.staff.role !== "receptionist")) return jsonError("Patient card number changes must be submitted for approval.", 403);
   const allowed = ["full_name","card_number","date_of_birth","gender","phone","email","address","occupation","marital_status","blood_group","genotype","insurance_provider","insurance_number","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone","notes","status"];
   const updates: Record<string, unknown> = {};
   for (const key of allowed) if (key in body) updates[key] = body[key];
