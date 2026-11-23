@@ -11,7 +11,15 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.",401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can issue referral letters.",403);
+  if (context.staff.role === "associate_doctor") {
+    const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
+    if(!body||typeof body.patient_id!=="string")return jsonError("A patient is required.");
+    const {data,error}=await context.supabase.from("approval_requests").insert({requested_by:context.staff.id,request_type:"referral",patient_id:body.patient_id,title:"Referral letter for approval",payload:body,status:"pending"}).select("id,status").single();
+    if(error||!data)return jsonError("Unable to submit the referral letter for approval.",500);
+    await writeAudit({actorStaffId:context.staff.id,action:"approval_request.submitted",entityType:"approval_request",entityId:data.id,patientId:body.patient_id,status:"pending",metadata:{request_type:"referral"}});
+    return Response.json({ok:true,approval_request:data},{status:201});
+  }
+  if (context.staff.role !== "doctor" || !context.staff.is_primary_doctor) return jsonError("Only the primary doctor can issue referral letters.",403);
   const body = await request.json().catch(()=>null) as Record<string,unknown>|null;
   const patientId = typeof body?.patient_id === "string" ? body.patient_id : "";
   const facility = typeof body?.facility === "string" ? body.facility.trim().slice(0,180) : "";
