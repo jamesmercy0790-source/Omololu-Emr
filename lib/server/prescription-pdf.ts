@@ -1,5 +1,8 @@
 import "server-only";
 import PDFDocument from "pdfkit";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { getR2BucketName,getR2Client } from "@/lib/server/r2";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrescriptionRow = {
@@ -41,10 +44,8 @@ export async function createPrescriptionPdf(
   const patient = patientData as unknown as PatientRow;
 
   const { data: doctorData } = await supabase
-    .from("staff_profiles").select("full_name,email").eq("id", prescription.prescribed_by).maybeSingle();
-  const doctorName = doctorData && typeof doctorData.full_name === "string"
-    ? doctorData.full_name
-    : "Authorized clinician";
+    .from("staff_profiles").select("full_name,email,is_primary_doctor").eq("id", prescription.prescribed_by).maybeSingle();
+  const doctorName = doctorData?.is_primary_doctor ? "Dr. Omololu-Aso" : doctorData && typeof doctorData.full_name === "string" ? doctorData.full_name : "Authorized clinician";
 
   const doc = new PDFDocument({
     size: "A4",
@@ -60,9 +61,13 @@ export async function createPrescriptionPdf(
 
   let favicon: Buffer | null = null;
   try {
-    const response = await fetch("https://omololuhospital.com/photo_2026-09-26_02-25-49.jpg", { cache: "no-store" });
-    if (response.ok) favicon = Buffer.from(await response.arrayBuffer());
-  } catch { /* Do not substitute a text logo when the official favicon cannot be reached. */ }
+    const admin=createSupabaseAdminClient();
+    const {data:branding}=await admin.from("hospital_branding").select("logo_storage_key").eq("id",1).maybeSingle();
+    if(branding?.logo_storage_key){
+      const object=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:branding.logo_storage_key}));
+      if(object.Body&&["image/png","image/jpeg"].includes(object.ContentType||""))favicon=Buffer.from(await object.Body.transformToByteArray());
+    }
+  } catch { /* Keep the letterhead clean if no supported logo is available. */ }
   const letterheadTop = doc.y;
   if (favicon) { try { doc.image(favicon, 58, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
   doc.fillColor("#174E7A").font("Times-Bold").fontSize(26).text("OMOLOLU HOSPITAL", 100, letterheadTop + 1, { width: 443, align: "center" });
