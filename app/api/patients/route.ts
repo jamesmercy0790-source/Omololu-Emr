@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store, max-age=0" };
@@ -37,15 +37,17 @@ export async function POST(request: NextRequest) {
   if (body.date_of_birth && (typeof body.date_of_birth !== "string" || Number.isNaN(Date.parse(body.date_of_birth)))) return jsonError("Enter a valid date of birth.");
 
   let familyGroupId: string | null = null;
+  let familyBaseCardNumber = "";
   if (category === "family") {
     const base = typeof body.family_base_card_number === "string" ? body.family_base_card_number.trim() : "";
+    familyBaseCardNumber = base;
     const suffix = typeof body.family_suffix === "string" ? body.family_suffix.trim().toLowerCase() : "";
     const relationship = typeof body.family_relationship === "string" ? body.family_relationship.trim().toLowerCase() : "";
     if (!base || !/^[a-z]$/.test(suffix) || !["father","mother","son","daughter","child","guardian","other"].includes(relationship)) return jsonError("Family patients require a base card number, one-letter suffix and relationship.");
     if (cardNumber.toLowerCase() !== `${base}${suffix}`.toLowerCase()) return jsonError("The family member card number must be the base card number followed by the selected suffix.");
-    const { data: existing } = await context.supabase.from("family_groups").select("id").eq("base_card_number", base).maybeSingle();
+    const { data: existing } = isPrimaryDoctor(context) || context.staff.role !== "doctor" ? await context.supabase.from("family_groups").select("id").eq("base_card_number", base).maybeSingle() : {data:null};
     if (existing) familyGroupId = existing.id;
-    else {
+    else if(isPrimaryDoctor(context) || context.staff.role !== "doctor") {
       const { data: group, error: groupError } = await context.supabase.from("family_groups")
         .insert({ base_card_number: base, family_name: fullName, created_by: context.staff.id }).select("id").single();
       if (groupError || !group) return jsonError("Unable to create the family card group. Check that the base card number is unique.", 409);
@@ -75,6 +77,12 @@ export async function POST(request: NextRequest) {
     notes: typeof body.notes === "string" ? body.notes.trim() : null,
     created_by: context.staff.id,
   };
+  if(context.staff.role==="doctor"&&!isPrimaryDoctor(context)){
+    const {data:approval,error:approvalError}=await context.supabase.from("doctor_approval_requests").insert({request_type:"patient.create",payload:{...patientInput,family_base_card_number:familyBaseCardNumber},requested_by:context.staff.id}).select("id").single();
+    if(approvalError||!approval)return jsonError("Unable to submit this patient registration for primary doctor approval.",500);
+    await writeAudit({actorStaffId:context.staff.id,action:"patient.registration_submitted_for_approval",entityType:"doctor_approval_request",entityId:approval.id,status:"pending",metadata:{full_name:fullName,card_number:cardNumber}});
+    return Response.json({ok:true,submitted_for_approval:true,request_id:approval.id},{status:202,headers:noStore});
+  }
   const { data: patient, error } = await context.supabase.from("patients").insert(patientInput).select("*").single();
   if (error || !patient) return jsonError(error?.code === "23505" ? "That patient card number already exists." : "Patient registration failed. Please check the details and try again.", error?.code === "23505" ? 409 : 500);
   try {
