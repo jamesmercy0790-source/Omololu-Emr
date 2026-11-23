@@ -15,7 +15,6 @@ function detect(bytes: Uint8Array): {type:string;ext:string}|null {
   return null;
 }
 export async function GET(){
-  const staff=await getStaffContext();if(!staff)return jsonError("Authentication required.",401);
   const admin=createSupabaseAdminClient();
   const {data,error}=await admin.from("hospital_branding").select("logo_storage_key").eq("id",1).maybeSingle();
   if(error)return jsonError("Unable to load hospital logo.",500);
