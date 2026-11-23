@@ -59,13 +59,13 @@ export async function PATCH(request:NextRequest) {
   const nextPayload=payload??existing.payload;
   if(decision==="approved"&&existing.request_type==="questionnaire"){
     const p=nextPayload as Record<string,unknown>;
-    const {error:insertError}=await admin.from("questionnaires").insert({title:String(p.title).trim(),description:typeof p.description==="string"?p.description:null,schema:p.schema,created_by:existing.requested_by});
+    const {error:insertError}=await admin.from("questionnaires").insert({title:String(p.title).trim(),description:typeof p.description==="string"?p.description:null,schema:p.schema,created_by:context.staff.id});
     if(insertError)return jsonError("The questionnaire could not be created from this request.",500);
   }
   if(decision==="approved"&&existing.request_type==="prescription"){
     const p=nextPayload as Record<string,unknown>;
     if(!String(p.medication_name||"").trim()||!String(p.dosage||"").trim())return jsonError("The prescription needs a medication name and dosage before approval.");
-    const {error:insertError}=await admin.from("prescriptions").insert({patient_id:existing.patient_id,prescribed_by:existing.requested_by,medication_name:String(p.medication_name).trim(),dosage:String(p.dosage).trim(),route:typeof p.route==="string"?p.route:null,frequency:typeof p.frequency==="string"?p.frequency:null,duration:typeof p.duration==="string"?p.duration:null,quantity:typeof p.quantity==="string"?p.quantity:null,refills:Math.min(20,Math.max(0,Number(p.refills)||0)),instructions:typeof p.instructions==="string"?p.instructions:null,status:"active"});
+    const {error:insertError}=await admin.from("prescriptions").insert({patient_id:existing.patient_id,prescribed_by:context.staff.id,medication_name:String(p.medication_name).trim(),dosage:String(p.dosage).trim(),route:typeof p.route==="string"?p.route:null,frequency:typeof p.frequency==="string"?p.frequency:null,duration:typeof p.duration==="string"?p.duration:null,quantity:typeof p.quantity==="string"?p.quantity:null,refills:Math.min(20,Math.max(0,Number(p.refills)||0)),instructions:typeof p.instructions==="string"?p.instructions:null,status:"active"});
     if(insertError)return jsonError("The prescription could not be created from this request. No approval was recorded.",500);
   }
   const {data,error}=await admin.from("approval_requests").update({payload:nextPayload,status:decision,reviewed_by:context.staff.id,reviewed_at:new Date().toISOString(),review_note:note||null}).eq("id",id).eq("status","pending").select("id,patient_id,request_type,title,status,payload").maybeSingle();
