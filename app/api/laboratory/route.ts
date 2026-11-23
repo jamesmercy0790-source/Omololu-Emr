@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (!["doctor","laboratory_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to upload laboratory results.", 403);
+  if (!["doctor","associate_doctor","laboratory_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to upload laboratory results.", 403);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   const patientId = typeof body.patient_id === "string" ? body.patient_id : "";
