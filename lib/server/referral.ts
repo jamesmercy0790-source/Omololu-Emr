@@ -25,9 +25,10 @@ export async function createReferralDocument(supabase:Supabase,actorStaffId:stri
  const top=doc.y;
  if(logo){try{doc.image(logo,58,top+2,{fit:[38,38]});}catch{logo=null;}}
  doc.fillColor("#174E7A").font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL",100,top+1,{width:443,align:"center"});
- const address=process.env.HOSPITAL_ADDRESS?.trim(),phone=process.env.HOSPITAL_PHONE?.trim();
- if(address)doc.fillColor("#5B6B78").font("Helvetica").fontSize(8).text(address,{align:"center"});
- doc.fillColor("#174E7A").font("Helvetica").fontSize(9).text("Contact: "+["info@omololuhospital.com",phone].filter(Boolean).join("  |  "),{align:"center"});
+ const address="The Beacon Plaza, Opposite Grandmart Store, Akobo Ojuirin, Ibadan, Oyo State, Nigeria";
+ const contactLine="+234 806 748 9645  |  +234 803 377 0933  |  info@omololuhospital.com";
+ doc.fillColor("#5B6B78").font("Helvetica").fontSize(8).text(address,{align:"center"});
+ doc.fillColor("#174E7A").font("Helvetica").fontSize(8).text("Contact: "+contactLine,{align:"center"});
  doc.moveDown(.5).moveTo(52,doc.y).lineTo(543,doc.y).strokeColor("#174E7A").lineWidth(1.5).stroke();
  doc.moveDown(1.2).font("Helvetica").fontSize(10).fillColor("#243746").text("Date: "+new Date().toLocaleDateString("en-NG"));
  doc.moveDown(.8).font("Helvetica-Bold").fontSize(11).text("To: "+(recipient||"The attending clinician"));
