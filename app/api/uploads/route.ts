@@ -86,7 +86,7 @@ export async function PUT(request: NextRequest) {
   const contentType = typeof body.content_type === "string" ? body.content_type.toLowerCase() : "";
   const size = Number(body.file_size_bytes);
   const testName = typeof body.test_name === "string" ? body.test_name.trim().slice(0,160) : "";
-  if (!patientId || !key.startsWith(prefix) || !fileName || !allowed.has(contentType) || !Number.isInteger(size) || size < 1 || size > maxBytes) {
+  if (!patientId || !key.startsWith(prefix) || !fileName || !allowed.has(contentType) || (kind === "laboratory" && contentType !== "application/pdf") || !Number.isInteger(size) || size < 1 || size > maxBytes) {
     return jsonError("Invalid upload confirmation details.");
   }
   if (kind === "laboratory" && testName.length < 2) return jsonError("Enter the laboratory test name.");
