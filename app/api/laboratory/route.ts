@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
   if (!staff) return jsonError("Authentication required.", 401);
   if (!["doctor","associate_doctor","laboratory_staff","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view laboratory records.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
-  let query = staff.supabase.from("laboratory_results").select("id,patient_id,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,reviewed_by,reviewed_at,review_status,review_note,notes,created_at").order("result_date", { ascending: false }).limit(200);
+  let query = staff.supabase.from("laboratory_results").select("id,patient_id,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,reviewed_by,reviewed_at,review_status,review_note,notes,created_at").eq("review_status","approved").order("result_date", { ascending: false }).limit(200);
   if (patientId) query = query.eq("patient_id", patientId);
   const { data, error } = await query;
   if (error) return jsonError("Unable to retrieve laboratory records.", 500);

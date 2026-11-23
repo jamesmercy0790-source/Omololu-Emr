@@ -14,9 +14,10 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
   if (kind !== "laboratory" && kind !== "document") return jsonError("A valid file category is required.");
   const table = kind === "laboratory" ? "laboratory_results" : "patient_documents";
   const { data: record, error } = await staff.supabase.from(table)
-    .select("id,patient_id,storage_key,original_file_name,content_type")
+    .select("id,patient_id,storage_key,original_file_name,content_type,review_status,uploaded_by")
     .eq("id", id).maybeSingle();
   if (error || !record) return jsonError("File record not found or access denied.", 404);
+  if(record.review_status!=="approved"&&!staff.staff.is_primary_doctor&&record.uploaded_by!==staff.staff.id) return jsonError("This file is not available in the patient record until the doctor approves it.",403);
   const download = request.nextUrl.searchParams.get("download") === "1";
   const safeName = String(record.original_file_name || "patient-document").replace(/[\\r\\n"]/g, "_");
   const command = new GetObjectCommand({ Bucket: getR2BucketName(), Key: record.storage_key, ...(download ? { ResponseContentDisposition: `attachment; filename="${safeName}"` } : { ResponseContentDisposition: `inline; filename="${safeName}"` }) });

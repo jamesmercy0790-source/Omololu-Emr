@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import PDFDocument from "pdfkit";
-import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
@@ -32,6 +32,14 @@ export async function POST(request: NextRequest) {
   if (!["routine","urgent","emergency"].includes(urgency)) return jsonError("Choose a valid referral urgency.");
   const {data:patient,error} = await context.supabase.from("patients").select("id,full_name,card_number,date_of_birth,gender").eq("id",patientId).maybeSingle();
   if (error || !patient) return jsonError("Patient not found.",404);
+  const documentId=typeof body?.document_id==="string"?body.document_id:"";
+  let existingDocument:{id:string;patient_id:string;document_type:string;storage_key:string}|null=null;
+  if(documentId){
+    const {data:existing,error:existingError}=await context.supabase.from("patient_documents").select("id,patient_id,document_type,storage_key").eq("id",documentId).maybeSingle();
+    if(existingError||!existing||existing.patient_id!==patientId||existing.document_type!=="Referral Letter")return jsonError("Only an existing referral letter for this patient can be edited.",404);
+    existingDocument=existing;
+  }
+  const referralMetadata={facility,recipient,reason,summary,diagnosis,urgency};
   const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
   const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
   const doc = new PDFDocument({size:"A4",margin:52,info:{Title:"Referral Letter - "+patient.full_name,Author:"Omololu Hospital"}});
@@ -71,14 +79,19 @@ export async function POST(request: NextRequest) {
   const key="patients/"+patientId+"/documents/"+crypto.randomUUID()+"_referral.pdf";
   const client=getR2Client();
   await client.send(new PutObjectCommand({Bucket:getR2BucketName(),Key:key,Body:bytes,ContentType:"application/pdf",ContentLength:bytes.byteLength}));
-  const {data:record,error:saveError}=await context.supabase.from("patient_documents").insert({
-    patient_id:patientId,document_type:"Referral Letter",description:"Referral to "+facility+" ("+urgency+")",
+  const documentFields={
+    patient_id:patientId,document_type:"Referral Letter",description:"Referral to "+facility+" ("+urgency+")",metadata:referralMetadata,
     storage_key:key,original_file_name:patient.full_name.replace(/[^a-z0-9-_]+/gi,"_")+"_referral_letter.pdf",
     content_type:"application/pdf",file_size_bytes:bytes.byteLength,uploaded_by:context.staff.id,
-    review_status:"approved",reviewed_by:context.staff.id,reviewed_at:new Date().toISOString()
-  }).select("id").single();
-  if(saveError||!record){await client.send(new (await import("@aws-sdk/client-s3")).DeleteObjectCommand({Bucket:getR2BucketName(),Key:key}));return jsonError("The referral letter could not be saved to the patient record.",500);}
-  await writeAudit({actorStaffId:context.staff.id,action:"referral_letter.created",entityType:"patient_document",entityId:record.id,patientId,metadata:{facility,urgency}});
+    review_status:"approved",reviewed_by:context.staff.id,reviewed_at:new Date().toISOString(),review_note:null
+  };
+  const saved=existingDocument
+    ? await context.supabase.from("patient_documents").update(documentFields).eq("id",existingDocument.id).eq("patient_id",patientId).select("id").single()
+    : await context.supabase.from("patient_documents").insert(documentFields).select("id").single();
+  if(saved.error||!saved.data){await client.send(new DeleteObjectCommand({Bucket:getR2BucketName(),Key:key}));return jsonError("The referral letter could not be saved to the patient record.",500);}
+  if(existingDocument)await client.send(new DeleteObjectCommand({Bucket:getR2BucketName(),Key:existingDocument.storage_key})).catch(()=>undefined);
+  const record=saved.data;
+  await writeAudit({actorStaffId:context.staff.id,action:existingDocument?"referral_letter.updated":"referral_letter.created",entityType:"patient_document",entityId:record.id,patientId,metadata:{facility,urgency}});
   const downloadUrl=await getSignedUrl(client,new (await import("@aws-sdk/client-s3")).GetObjectCommand({Bucket:getR2BucketName(),Key:key,ResponseContentDisposition:`attachment; filename="${patient.full_name.replace(/[^a-z0-9-_]+/gi,"_")}_referral_letter.pdf"`}),{expiresIn:60});
   return Response.json({ok:true,document_id:record.id,download_url:downloadUrl},{status:201,headers:{"Cache-Control":"no-store, max-age=0"}});
 }

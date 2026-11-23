@@ -38,8 +38,8 @@ export async function createPatientPdf(
     supabase.from("patient_allergies").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
     supabase.from("patient_conditions").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
     supabase.from("prescriptions").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
-    supabase.from("laboratory_results").select("test_name,category,laboratory_name,result_date,status,original_file_name,notes").eq("patient_id", patientId).order("result_date", { ascending: false }),
-    supabase.from("patient_documents").select("document_type,description,original_file_name,created_at").eq("patient_id", patientId).order("created_at", { ascending: false }),
+    supabase.from("laboratory_results").select("test_name,category,laboratory_name,result_date,status,original_file_name,notes").eq("patient_id", patientId).eq("review_status","approved").order("result_date", { ascending: false }),
+    supabase.from("patient_documents").select("document_type,description,original_file_name,created_at").eq("patient_id", patientId).eq("review_status","approved").order("created_at", { ascending: false }),
     supabase.from("family_history").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
   ]);
   if (queries.some(query => query.error)) {
