@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   const role = typeof body.role === "string" ? body.role : "records_staff";
   if (fullName.length < 2 || fullName.length > 120) return jsonError("Enter a valid staff name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Enter a valid staff email address.");
-  if (!["records_staff","laboratory_staff","receptionist","nurse"].includes(role)) return jsonError("The selected staff role is not permitted.");
+  if (!["records_staff","laboratory_staff","receptionist","nurse","associate_doctor","pharmacy_staff"].includes(role)) return jsonError("The selected staff role is not permitted.");
 
   const admin = createSupabaseAdminClient();
   const appBaseUrl = "https://emr.omololuhospital.com";
