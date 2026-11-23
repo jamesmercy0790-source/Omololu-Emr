@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ const noStore = { "Cache-Control": "no-store, max-age=0" };
 export async function GET() {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can review staff submissions.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the doctor can review staff submissions.", 403);
   const admin = createSupabaseAdminClient();
   const [labs, docs, encounters] = await Promise.all([
     admin.from("laboratory_results").select("id,patient_id,test_name,original_file_name,created_at,uploaded_by,review_status,patients(full_name,card_number)").eq("review_status","pending").order("created_at",{ascending:false}).limit(100),
