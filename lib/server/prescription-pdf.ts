@@ -1,7 +1,5 @@
 import "server-only";
 import PDFDocument from "pdfkit";
-import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type PrescriptionRow = {
