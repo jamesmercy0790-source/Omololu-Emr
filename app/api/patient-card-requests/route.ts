@@ -1,13 +1,13 @@
 import { NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can review patient card changes.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the doctor can review patient card changes.", 403);
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.from("patient_card_number_requests")
     .select("id,patient_id,old_card_number,new_card_number,created_at,requested_by")
