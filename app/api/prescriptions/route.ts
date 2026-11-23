@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
-import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit };
-import { createSupabaseAdminClient } from "@/lib/supabase/admin"; from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 
