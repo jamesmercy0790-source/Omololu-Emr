@@ -181,7 +181,7 @@ export default function HealthDesk() {
   const [approvalRequests,setApprovalRequests]=useState<RecordItem[]>([]);
   const [questionnaireUploadBusy,setQuestionnaireUploadBusy]=useState(false);
   const [remindersEnabled,setRemindersEnabled]=useState(false);
-  const [clockNow,setClockNow]=useState(Date.now());
+  const [clockNow,setClockNow]=useState(0);
   const [counts,setCounts]=useState({patients:0,upcoming_appointments:0,laboratory_results:0,consultations:0});
   const [query,setQuery]=useState("");
   const [prescriptionPatientQuery,setPrescriptionPatientQuery]=useState("");
@@ -219,8 +219,8 @@ export default function HealthDesk() {
   const refreshOverview=useCallback(async()=>{const r=await api("/api/overview");setCounts(r.counts);},[]);
   const refreshPrescriptions=useCallback(async()=>{const r=await api("/api/prescriptions");setPrescriptions(r.prescriptions??[]);},[]);
   const refreshMedicationCatalog=useCallback(async()=>{const r=await api("/api/medications");setMedicationCatalog(r.medications??[]);},[]);
-  const refreshStaff=useCallback(async()=>{if(staff?.role!=="doctor"||!staff?.is_primary_doctor)return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role]);
-  const refreshReviews=useCallback(async()=>{if(staff?.role!=="doctor"||!staff?.is_primary_doctor)return;const r=await api("/api/reviews");setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]});},[staff?.role]);
+  const refreshStaff=useCallback(async()=>{if(staff?.role!=="doctor"||!staff?.is_primary_doctor)return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role,staff?.is_primary_doctor]);
+  const refreshReviews=useCallback(async()=>{if(staff?.role!=="doctor"||!staff?.is_primary_doctor)return;const r=await api("/api/reviews");setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]});},[staff?.role,staff?.is_primary_doctor]);
 
   const refreshDoctorApprovals=useCallback(async()=>{if(!staff?.is_primary_doctor)return;const r=await api("/api/doctor-approvals");setApprovalRequests(r.requests??[]);},[staff?.is_primary_doctor]);
 
@@ -263,7 +263,8 @@ export default function HealthDesk() {
 
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-open-patient-tabs",JSON.stringify({ids:openPatients.map(p=>p.id),selectedId:selectedPatient?.id??null}));}},[openPatients,selectedPatient]);
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-active-section",active);}},[active]);
-  useEffect(()=>{if(active==="Audit History"&&staff?.is_primary_doctor)api("/api/audit").then(r=>setAudit(r.events??[])).catch(e=>notify(e.message));if(active==="Staff & Access"&&staff?.is_primary_doctor)api("/api/staff").then(r=>setStaffList(r.staff??[])).catch(e=>notify(e.message));if(active==="Approval & Review"&&staff?.is_primary_doctor){api("/api/reviews").then(r=>setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]})).catch(e=>notify(e.message));api("/api/patient-card-requests").then(r=>setCardRequests(r.requests??[])).catch(e=>notify(e.message));refreshDoctorApprovals().catch(e=>notify(e.message));}},[active,staff,refreshDoctorApprovals]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(()=>{if(active==="Audit History"&&staff?.is_primary_doctor)api("/api/audit").then(r=>setAudit(r.events??[])).catch(e=>notify(e.message));if(active==="Staff & Access"&&staff?.is_primary_doctor)api("/api/staff").then(r=>setStaffList(r.staff??[])).catch(e=>notify(e.message));if(active==="Approval & Review"&&staff?.is_primary_doctor){api("/api/reviews").then(r=>setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]})).catch(e=>notify(e.message));api("/api/patient-card-requests").then(r=>setCardRequests(r.requests??[])).catch(e=>notify(e.message));refreshDoctorApprovals().catch(e=>notify(e.message));}},[active,staff?.is_primary_doctor,staff?.role,refreshDoctorApprovals]);
   useEffect(()=>{if(staff?.id){api("/api/profile/photo").then(r=>setProfilePhotoUrl(r.url??null)).catch(()=>setProfilePhotoUrl(null));}if(staff?.is_primary_doctor){api("/api/hospital/logo").then(r=>setHospitalLogoUrl(r.url??null)).catch(()=>setHospitalLogoUrl(null));}},[staff?.id,staff?.role]);
   async function uploadHospitalLogo(selected:File|null){
     if(!selected)return;const payload=new FormData();payload.set("logo",selected);setHospitalLogoBusy(true);
@@ -338,8 +339,7 @@ export default function HealthDesk() {
     }
   }
 
-  useEffect(()=>{try{// eslint-disable-next-line react-hooks/set-state-in-effect
-    setRemindersEnabled(localStorage.getItem("omololu-appointment-reminders")==="enabled");}catch{}const timer=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>window.clearInterval(timer);},[]);
+  useEffect(()=>{const initial=window.setTimeout(()=>setClockNow(Date.now()),0);try{setRemindersEnabled(localStorage.getItem("omololu-appointment-reminders")==="enabled");}catch{}const timer=window.setInterval(()=>setClockNow(Date.now()),1000);return()=>{window.clearTimeout(initial);window.clearInterval(timer);};},[]);
   const nextAppointment=useMemo(()=>appointments.filter(item=>new Date(item.scheduled_at).getTime()>clockNow&&!["cancelled","completed","no_show"].includes(item.status)).sort((a,b)=>new Date(a.scheduled_at).getTime()-new Date(b.scheduled_at).getTime())[0]??null,[appointments,clockNow]);
   const countdownLabel=(value:string)=>{const ms=Math.max(0,new Date(value).getTime()-clockNow);const days=Math.floor(ms/86400000),hours=Math.floor((ms%86400000)/3600000),minutes=Math.floor((ms%3600000)/60000),seconds=Math.floor((ms%60000)/1000);return days?days+"d "+hours+"h "+minutes+"m":hours?hours+"h "+minutes+"m "+seconds+"s":minutes?minutes+"m "+seconds+"s":seconds+"s";};
   useEffect(()=>{if(!remindersEnabled||typeof window==="undefined"||!("Notification" in window)||Notification.permission!=="granted")return;for(const appointment of appointments){if(["cancelled","completed","no_show"].includes(appointment.status))continue;const remaining=new Date(appointment.scheduled_at).getTime()-clockNow;for(const [label,threshold] of [["24-hour",24*60*60*1000],["1-hour",60*60*1000],["15-minute",15*60*1000]] as const){const key="omololu-reminder-"+appointment.id+"-"+label;if(remaining<=threshold&&remaining>threshold-60000&&!localStorage.getItem(key)){const patient=appointment.patients?.full_name||"your patient";new Notification("Upcoming Omololu Hospital appointment",{body:patient+" · "+label+" reminder · "+dateTimeLabel(appointment.scheduled_at)});localStorage.setItem(key,"sent");}}}},[appointments,clockNow,remindersEnabled]);
