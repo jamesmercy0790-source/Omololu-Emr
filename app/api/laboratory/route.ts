@@ -6,17 +6,15 @@ import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store, max-age=0" };
-const allowed = new Set(["application/pdf","image/jpeg","image/png"]);
+const allowed = new Set(["application/pdf"]);
 const maxBytes = 15 * 1024 * 1024;
 
 function extensionFor(type: string) {
-  return type === "application/pdf" ? "pdf" : type === "image/png" ? "png" : "jpg";
+  return "pdf";
 }
 
 function validSignature(type: string, bytes: Uint8Array) {
   if (type === "application/pdf") return new TextDecoder().decode(bytes.slice(0,4)) === "%PDF";
-  if (type === "image/png") return bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((v,i)=>bytes[i]===v);
-  if (type === "image/jpeg") return bytes.length >= 3 && bytes[0]===255 && bytes[1]===216 && bytes[2]===255;
   return false;
 }
 
@@ -44,7 +42,7 @@ export async function POST(request: NextRequest) {
   const contentType = typeof body.content_type === "string" ? body.content_type.toLowerCase() : "";
   const size = Number(body.file_size_bytes);
   if (!patientId || testName.length < 2 || !fileName) return jsonError("Patient, test name and file name are required.");
-  if (!allowed.has(contentType)) return jsonError("Only PDF, PNG and JPEG laboratory files are accepted.");
+  if (!allowed.has(contentType)) return jsonError("Only PDF laboratory files are accepted.");
   if (!Number.isInteger(size) || size < 1 || size > maxBytes) return jsonError("File size must be between 1 byte and 15 MB.");
   const { data: patient } = await staff.supabase.from("patients").select("id").eq("id", patientId).maybeSingle();
   if (!patient) return jsonError("Patient not found.", 404);
