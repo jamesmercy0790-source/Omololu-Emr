@@ -5,7 +5,7 @@ import { createReferralDocument } from "@/lib/server/referral";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const noStore={"Cache-Control":"no-store, max-age=0"};
-const requestTypes=["prescription.create","referral.create","appointment.update","patient.update","questionnaire.create","medication.create","medication.update"];
+const requestTypes=["prescription.create","referral.create","appointment.create","appointment.update","patient.update","questionnaire.create","medication.create","medication.update"];
 export async function GET(){
  const c=await getStaffContext();if(!c)return jsonError("Authentication required.",401);if(!isPrimaryDoctor(c))return jsonError("Only the primary doctor can review approval requests.",403);
  const admin=createSupabaseAdminClient();
@@ -56,6 +56,11 @@ export async function PATCH(req:NextRequest){
   }else if(type==="referral.create"){
    const result=await createReferralDocument(c.supabase,c.staff.id,"Dr. Omololu-Aso",payload);
    await writeAudit({actorStaffId:c.staff.id,action:"referral_letter.created",entityType:"patient_document",entityId:result.document_id,patientId:result.patient_id,metadata:{facility:result.facility,urgency:result.urgency,approved_request_id:id}});
+  }else if(type==="appointment.create"){
+   const patientId=String(payload.patient_id||""),scheduledAt=String(payload.scheduled_at||""),duration=Number(payload.duration_minutes||30);
+   if(!patientId||Number.isNaN(Date.parse(scheduledAt))||!Number.isInteger(duration)||duration<5||duration>480)throw new Error("The appointment details are invalid.");
+   const {error}=await admin.from("appointments").insert({patient_id:patientId,scheduled_at:new Date(scheduledAt).toISOString(),duration_minutes:duration,reason:typeof payload.reason==="string"?payload.reason:null,notes:typeof payload.notes==="string"?payload.notes:null,assigned_to:c.staff.id,created_by:c.staff.id});
+   if(error)throw new Error(error.code==="23P01"?"The appointment overlaps another active booking.":"The approved appointment could not be created.");
   }else if(type==="appointment.update"){
    const appointmentId=String(payload.appointment_id||"");const updates=payload.updates as Record<string,unknown>|undefined;
    if(!appointmentId||!updates||typeof updates!=="object")throw new Error("The appointment change is invalid.");
@@ -68,9 +73,10 @@ export async function PATCH(req:NextRequest){
    const {error}=await admin.from("appointments").update(safe).eq("id",appointmentId);if(error)throw new Error("The approved appointment update could not be saved.");
   }else if(type==="patient.update"){
    const patientId=String(payload.patient_id||"");const updates=payload.updates as Record<string,unknown>|undefined;
-   const allowed=["full_name","date_of_birth","gender","phone","email","address","occupation","marital_status","blood_group","genotype","insurance_provider","insurance_number","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone","notes","status"];
+   const allowed=["full_name","card_number","date_of_birth","gender","phone","email","address","occupation","marital_status","blood_group","genotype","insurance_provider","insurance_number","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone","notes","status"];
    const safe:Record<string,unknown>={};if(updates)for(const key of allowed)if(key in updates)safe[key]=updates[key];
    if(!patientId||!Object.keys(safe).length)throw new Error("The patient update is invalid.");
+   if(typeof safe.card_number==="string"){const {data:duplicate}=await admin.from("patients").select("id").eq("card_number",safe.card_number).neq("id",patientId).maybeSingle();if(duplicate)throw new Error("The requested patient card number is already in use.");}
    const {error}=await admin.from("patients").update(safe).eq("id",patientId);if(error)throw new Error("The approved patient update could not be saved.");
   }else if(type==="questionnaire.create"){
    const title=String(payload.title||"").trim(),schema=payload.schema;
