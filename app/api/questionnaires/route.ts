@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 export const dynamic="force-dynamic";
-export async function GET(){const c=await getStaffContext();if(!c)return jsonError("Authentication required.",401);if(!["doctor","nurse"].includes(c.staff.role))return jsonError("You do not have permission to view questionnaires.",403);const {data,error}=await c.supabase.from("questionnaires").select("id,title,description,schema,is_active,created_at").eq("is_active",true).order("title");if(error)return jsonError("Unable to load questionnaires.",500);return Response.json({ok:true,questionnaires:data??[]},{headers:{"Cache-Control":"no-store, max-age=0"}});}
+export async function GET(){const c=await getStaffContext();if(!c)return jsonError("Authentication required.",401);if(!["doctor","associate_doctor","nurse"].includes(c.staff.role))return jsonError("You do not have permission to view questionnaires.",403);const {data,error}=await c.supabase.from("questionnaires").select("id,title,description,schema,is_active,created_at").eq("is_active",true).order("title");if(error)return jsonError("Unable to load questionnaires.",500);return Response.json({ok:true,questionnaires:data??[]},{headers:{"Cache-Control":"no-store, max-age=0"}});}
 export async function POST(req:NextRequest){const c=await getStaffContext();if(!c)return jsonError("Authentication required.",401);if(c.staff.role==="associate_doctor"){
  const b=await req.json().catch(()=>null);
  if(!b||typeof b.title!=="string"||!Array.isArray(b.schema)||!b.schema.length)return jsonError("Questionnaire title and questions are required.");
