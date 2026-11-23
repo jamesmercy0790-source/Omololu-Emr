@@ -7,12 +7,14 @@ import { Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
 export default function LoginPage() {
   const router = useRouter();
   const [setupMissing, setSetupMissing] = useState(false);
+  const [hospitalLogo, setHospitalLogo] = useState<string | null>(null);
   const [unauthorized, setUnauthorized] = useState(false);
   useEffect(() => {
     // Read redirect flags after hydration; these values are browser-only URL state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSetupMissing(new URLSearchParams(window.location.search).get("setup") === "missing");
     setUnauthorized(new URLSearchParams(window.location.search).get("unauthorized") === "1");
+    fetch("/api/hospital/logo",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{if(data?.ok&&data.url)setHospitalLogo(data.url);}).catch(()=>{});
   }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,7 +49,7 @@ export default function LoginPage() {
   return (
     <main className="login-shell">
       <section className="login-card">
-        <div className="login-brand"><div className="brand-mark">OH</div><div><strong>Omololu Health Desk</strong><span>Private clinical workspace</span></div></div>
+        <div className="login-brand"><div className="brand-mark">{hospitalLogo?<img src={hospitalLogo} alt="Omololu Hospital logo" style={{width:"100%",height:"100%",objectFit:"contain"}}/>:<span>OH</span>}</div><div><strong>Omololu Health Desk</strong><span>Private clinical workspace</span></div></div>
         <div className="login-icon"><LockKeyhole size={20}/></div>
         <h1>Staff sign in</h1>
         <p className="login-copy">Use your authorized hospital account to access patient records.</p>
