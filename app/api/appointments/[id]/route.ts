@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +28,12 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
   if (typeof body.reason === "string") updates.reason = body.reason.trim();
   if (typeof body.notes === "string") updates.notes = body.notes.trim();
   if (!Object.keys(updates).length) return jsonError("No valid appointment changes were supplied.");
+  if(staff.staff.role==="doctor"&&!isPrimaryDoctor(staff)){
+    const {data:request,error:requestError}=await staff.supabase.from("doctor_approval_requests").insert({request_type:"appointment.update",payload:{appointment_id:id,updates},requested_by:staff.staff.id}).select("id").single();
+    if(requestError||!request)return jsonError("Unable to submit the appointment change for primary approval.",500);
+    await writeAudit({actorStaffId:staff.staff.id,action:"appointment.update_submitted_for_approval",entityType:"doctor_approval_request",entityId:request.id,status:"pending"});
+    return Response.json({ok:true,submitted_for_approval:true,request_id:request.id},{status:202,headers:{"Cache-Control":"no-store, max-age=0"}});
+  }
   const { data, error } = await staff.supabase.from("appointments").update(updates).eq("id", id)
     .select("id,patient_id,scheduled_at,duration_minutes,reason,status,notes,assigned_to").maybeSingle();
   if (error || !data) return jsonError(error?.code === "23P01" ? "This reschedule overlaps with another active appointment. Choose a different time." : "Appointment was not found or could not be updated.", error?.code === "23P01" ? 409 : 404);
@@ -38,7 +44,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 export async function DELETE(_request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (staff.staff.role !== "doctor") return jsonError("Only the doctor can delete appointments.", 403);
+  if (!isPrimaryDoctor(staff)) return jsonError("Only the primary doctor can delete appointments.", 403);
   const { id } = await context.params;
   const { data: existing } = await staff.supabase.from("appointments").select("patient_id").eq("id", id).maybeSingle();
   if (!existing) return jsonError("Appointment not found.", 404);
