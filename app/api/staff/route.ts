@@ -158,13 +158,14 @@ export async function PATCH(request: NextRequest) {
   if (staffId === context.staff.id) return jsonError("You cannot deactivate your own doctor account.");
   const admin = createSupabaseAdminClient();
   const { data: target, error: targetError } = await admin.from("staff_profiles")
-    .select("id,auth_user_id,is_primary_doctor").eq("id", staffId).maybeSingle();
+    .select("id,auth_user_id,is_primary_doctor,is_active").eq("id", staffId).maybeSingle();
   if (targetError || !target) return jsonError("Staff record not found.", 404);
   if (target.is_primary_doctor) return jsonError("The primary doctor account cannot be deactivated here.", 403);
 
+  if (active && !target.auth_user_id) return jsonError("This staff sign-in account was deleted. Send a new invitation instead of reactivating this archived account.", 409);
   const { error } = await admin.from("staff_profiles").update({
     is_active: active,
-    deleted_at: active ? null : new Date().toISOString(),
+    deleted_at: null,
   }).eq("id", staffId);
   if (error) return jsonError("Unable to update staff access.", 500);
   if (target.auth_user_id) {
@@ -172,7 +173,7 @@ export async function PATCH(request: NextRequest) {
       ban_duration: active ? "none" : "876000h",
     });
     if (authError) {
-      await admin.from("staff_profiles").update({ is_active: !active, deleted_at: null }).eq("id", staffId);
+      await admin.from("staff_profiles").update({ is_active: target.is_active, deleted_at: null }).eq("id", staffId);
       return jsonError("Staff access could not be fully updated. The profile change was rolled back.", 500);
     }
   }
