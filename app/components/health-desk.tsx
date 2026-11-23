@@ -337,6 +337,7 @@ export default function HealthDesk() {
     const role=staff?.role;
     if(role==="doctor") return true;
     const permissions:Record<string,ModalKind[]> = {
+      associate_doctor:["encounter","vitals","allergy","condition","family-history","diagnosis","prescription","referral-letter","laboratory","document","email","questionnaire-response","appointment","edit-appointment"],
       nurse:["encounter","vitals","allergy","condition","family-history","diagnosis","questionnaire-response","document"],
       records_staff:["patient","edit-patient","appointment","document","email"],
       laboratory_staff:["laboratory","document"],
@@ -569,10 +570,10 @@ export default function HealthDesk() {
 
       <div className="main-content">
         <div className="page-heading"><div><div className="eyebrow">OMOLOLU HOSPITAL · HEALTH DESK</div><h1 className="page-title">{active==="Overview"?"Hospital overview":active}</h1><p className="page-subtitle">{pageDescription[active]}</p></div><div className="toolbar">
-          {active==="Patients"&&!selectedPatient&&["doctor","associate_doctor","records_staff","receptionist"].includes(staff?.role||"")&&<button className="btn btn-primary" onClick={()=>openModal("patient")}><Plus size={15}/> Register patient</button>}
+          {active==="Patients"&&!selectedPatient&&["doctor","records_staff","receptionist"].includes(staff?.role||"")&&<button className="btn btn-primary" onClick={()=>openModal("patient")}><Plus size={15}/> Register patient</button>}
           {active==="Appointments"&&["doctor","associate_doctor","receptionist","records_staff"].includes(staff?.role||"")&&<button className="btn btn-primary" onClick={()=>openModal("appointment")}><Plus size={15}/> New appointment</button>}
           {active==="Staff & Access"&&isDoctor&&<button className="btn btn-primary" onClick={()=>openModal("staff")}><UserPlus size={15}/> Invite staff</button>}
-          {active==="Overview"&&["doctor","associate_doctor","records_staff","receptionist"].includes(staff?.role||"")&&<button className="btn btn-primary" onClick={()=>openModal("patient")}><Plus size={15}/> New patient</button>}
+          {active==="Overview"&&["doctor","records_staff","receptionist"].includes(staff?.role||"")&&<button className="btn btn-primary" onClick={()=>openModal("patient")}><Plus size={15}/> New patient</button>}
         </div></div>
         {openPatients.length>0&&<div className="patient-open-tabs" role="tablist" aria-label="Open patient profiles">
           {openPatients.map(patient=><div className={"patient-open-tab "+(active==="Patients"&&selectedPatient?.id===patient.id?"active":"")} key={patient.id}>
