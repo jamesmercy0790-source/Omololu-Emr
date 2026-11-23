@@ -5,7 +5,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -112,9 +112,9 @@ export async function PUT(request: NextRequest) {
         laboratory_name: typeof body.laboratory_name === "string" ? body.laboratory_name.trim().slice(0,160) || null : null,
         result_date: typeof body.result_date === "string" && !Number.isNaN(Date.parse(body.result_date)) ? body.result_date : new Date().toISOString().slice(0,10),
         status: "uploaded",
-        review_status: staff.staff.role === "doctor" ? "approved" : "pending",
-        reviewed_by: staff.staff.role === "doctor" ? staff.staff.id : null,
-        reviewed_at: staff.staff.role === "doctor" ? new Date().toISOString() : null,
+        review_status: isPrimaryDoctor(staff) ? "approved" : "pending",
+        reviewed_by: isPrimaryDoctor(staff) ? staff.staff.id : null,
+        reviewed_at: isPrimaryDoctor(staff) ? new Date().toISOString() : null,
         notes: typeof body.notes === "string" ? body.notes.trim().slice(0,2000) || null : null,
       }).select("id,patient_id,test_name,category,laboratory_name,result_date,status,review_status,original_file_name,content_type,file_size_bytes,created_at").single()
     : await staff.supabase.from("patient_documents").insert({
