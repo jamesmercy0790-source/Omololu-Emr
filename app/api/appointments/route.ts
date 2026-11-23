@@ -7,7 +7,7 @@ const noStore = { "Cache-Control": "no-store, max-age=0" };
 export async function GET(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (!["doctor","receptionist"].includes(context.staff.role)) return jsonError("You do not have permission to view appointments.", 403);
+  if (!["doctor","associate_doctor","receptionist"].includes(context.staff.role)) return jsonError("You do not have permission to view appointments.", 403);
   const from = request.nextUrl.searchParams.get("from");
   const to = request.nextUrl.searchParams.get("to");
   let query = context.supabase.from("appointments")
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (!["doctor","receptionist"].includes(context.staff.role)) return jsonError("You do not have permission to schedule appointments.", 403);
+  if (!["doctor","associate_doctor","receptionist"].includes(context.staff.role)) return jsonError("You do not have permission to schedule appointments.", 403);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   const patientId = typeof body.patient_id === "string" ? body.patient_id : "";
