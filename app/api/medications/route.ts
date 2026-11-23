@@ -3,7 +3,7 @@ import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
-const allowedReadRoles = ["doctor", "nurse", "records_staff"];
+const allowedReadRoles = ["doctor", "associate_doctor", "pharmacy_staff", "nurse", "records_staff"];
 
 export async function GET(request: NextRequest) {
   const context = await getStaffContext();
@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can manage the medication catalogue.", 403);
+  if (!context.staff.is_primary_doctor) return jsonError("Only the primary doctor can manage the medication catalogue.", 403);
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body.name !== "string" || body.name.trim().length < 2 || body.name.trim().length > 160) {
