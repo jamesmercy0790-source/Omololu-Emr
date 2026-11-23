@@ -15,7 +15,7 @@ export async function GET() {
     .is("deleted_at", null)
     .order("created_at", { ascending: true });
   if (error) return jsonError("Unable to retrieve staff records.", 500);
-  return Response.json({ ok: true, staff: data ?? [] }, { headers: { "Cache-Control": "no-store, max-age=0" } });
+  return Response.json({ ok: true, staff: (data ?? []).map(profile => ({...profile,full_name:profile.is_primary_doctor?"Dr. Omololu-Aso":profile.full_name})) }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
 
 export async function POST(request: NextRequest) {
