@@ -21,7 +21,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can invite staff.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the primary doctor can invite staff.", 403);
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
@@ -149,7 +149,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can update staff access.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the primary doctor can update staff access.", 403);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   const staffId = typeof body.staff_id === "string" ? body.staff_id : "";
@@ -189,7 +189,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can delete staff accounts.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the primary doctor can delete staff accounts.", 403);
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
