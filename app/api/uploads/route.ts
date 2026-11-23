@@ -22,8 +22,8 @@ function validSignature(type: string, bytes: Uint8Array) {
 }
 function permitted(kind: string, role: string) {
   return kind === "document"
-    ? ["doctor","records_staff","laboratory_staff","nurse"].includes(role)
-    : kind === "laboratory" && ["doctor","laboratory_staff"].includes(role);
+    ? ["doctor","associate_doctor","records_staff","laboratory_staff","nurse"].includes(role)
+    : kind === "laboratory" && ["doctor","associate_doctor","laboratory_staff"].includes(role);
 }
 
 export async function POST(request: NextRequest) {
