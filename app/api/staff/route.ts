@@ -164,7 +164,9 @@ export async function PATCH(request: NextRequest) {
 
   const { error } = await admin.from("staff_profiles").update({
     is_active: active,
-    deleted_at: active ? null : new Date().toISOString(),
+    // Deactivated profiles must remain listed so the primary doctor can reactivate them.
+    // Only the separate Delete action archives a profile by setting deleted_at.
+    deleted_at: null,
   }).eq("id", staffId);
   if (error) return jsonError("Unable to update staff access.", 500);
   if (target.auth_user_id) {
