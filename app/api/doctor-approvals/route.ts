@@ -59,7 +59,7 @@ export async function PATCH(req:NextRequest){
    if(error)throw new Error("The approved prescription could not be created.");
   }else if(type==="referral.create"){
    const result=await createReferralDocument(c.supabase,c.staff.id,"Dr. Omololu-Aso",payload);referralResult={document_id:result.document_id,download_url:result.download_url};
-   await writeAudit({actorStaffId:c.staff.id,action:"referral_letter.created",entityType:"patient_document",entityId:result.document_id,patientId:result.patient_id,metadata:{facility:result.facility,urgency:result.urgency,approved_request_id:id}});
+   await writeAudit({actorStaffId:c.staff.id,action:"referral_letter.created",entityType:"patient_document",entityId:result.document_id,patientId:result.patient_id,metadata:{facility:result.facility,urgency:result.urgency,approved_request_id:id}}).catch(()=>undefined);
   }else if(type==="appointment.create"){
    const patientId=String(payload.patient_id||""),scheduledAt=String(payload.scheduled_at||""),duration=Number(payload.duration_minutes||30);
    if(!patientId||Number.isNaN(Date.parse(scheduledAt))||!Number.isInteger(duration)||duration<5||duration>480)throw new Error("The appointment details are invalid.");
@@ -89,7 +89,7 @@ export async function PATCH(req:NextRequest){
    delete (input as Record<string,unknown>).family_base_card_number;
    const {data:patient,error}=await admin.from("patients").insert(input).select("id").single();
    if(error||!patient)throw new Error(error?.code==="23505"?"That patient card number already exists.":"The approved patient registration could not be saved.");
-   await writeAudit({actorStaffId:c.staff.id,action:"patient.created",entityType:"patient",entityId:patient.id,patientId:patient.id,metadata:{approved_request_id:id,category:payload.category}});
+   await writeAudit({actorStaffId:c.staff.id,action:"patient.created",entityType:"patient",entityId:patient.id,patientId:patient.id,metadata:{approved_request_id:id,category:payload.category}}).catch(()=>undefined);
   }else if(type==="patient.update"){
    const patientId=String(payload.patient_id||"");const updates=payload.updates as Record<string,unknown>|undefined;
    const allowed=["full_name","card_number","date_of_birth","gender","phone","email","address","occupation","marital_status","blood_group","genotype","insurance_provider","insurance_number","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone","notes","status"];
@@ -111,7 +111,7 @@ export async function PATCH(req:NextRequest){
    const medicationId=String(payload.id||"");if(!medicationId||typeof payload.is_active!=="boolean")throw new Error("The medication update is invalid.");
    const {error}=await admin.from("medication_catalog").update({is_active:payload.is_active}).eq("id",medicationId);if(error)throw new Error("The approved medication update could not be saved.");
   }else throw new Error("Unsupported approval request type.");
-  await writeAudit({actorStaffId:c.staff.id,action:"doctor_approval.approved",entityType:"doctor_approval_request",entityId:id,status:"accepted",patientId:typeof payload.patient_id==="string"?payload.patient_id:null,metadata:{request_type:request.request_type}});
+  await writeAudit({actorStaffId:c.staff.id,action:"doctor_approval.approved",entityType:"doctor_approval_request",entityId:id,status:"accepted",patientId:typeof payload.patient_id==="string"?payload.patient_id:null,metadata:{request_type:request.request_type}}).catch(()=>undefined);
   return Response.json({ok:true,decision,...(referralResult??{})},{headers:noStore});
  }catch(error){
   await admin.from("doctor_approval_requests").update({status:"pending",reviewed_by:null,reviewed_at:null,review_note:null}).eq("id",id).eq("status","approved");
