@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (!["doctor","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view patient measurements.", 403);
+  if (!["doctor","associate_doctor","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view patient measurements.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
   if (!patientId) return jsonError("A patient ID is required.");
   const { data, error } = await staff.supabase.from("patient_vitals").select("*")
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (!["doctor","nurse"].includes(staff.staff.role)) return jsonError("Only clinical staff can record vital signs.", 403);
+  if (!["doctor","associate_doctor","nurse"].includes(staff.staff.role)) return jsonError("Only clinical staff can record vital signs.", 403);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   const patientId = typeof body.patient_id === "string" ? body.patient_id : "";

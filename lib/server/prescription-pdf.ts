@@ -43,8 +43,10 @@ export async function createPrescriptionPdf(
   const patient = patientData as unknown as PatientRow;
 
   const { data: doctorData } = await supabase
-    .from("staff_profiles").select("full_name,email").eq("id", prescription.prescribed_by).maybeSingle();
-  const doctorName = doctorData && typeof doctorData.full_name === "string"
+    .from("staff_profiles").select("full_name,email,is_primary_doctor").eq("id", prescription.prescribed_by).maybeSingle();
+  const doctorName = doctorData?.is_primary_doctor
+    ? "Dr. Omololu-Aso"
+    : doctorData && typeof doctorData.full_name === "string"
     ? doctorData.full_name
     : "Authorized clinician";
 

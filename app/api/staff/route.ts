@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can manage staff accounts.", 403);
+  if (!context.staff.is_primary_doctor) return jsonError("Only the primary doctor can manage staff accounts.", 403);
   const { data, error } = await context.supabase
     .from("staff_profiles")
     .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at,invitation_accepted_at")
@@ -21,7 +21,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can invite staff.", 403);
+  if (!context.staff.is_primary_doctor) return jsonError("Only the primary doctor can invite staff.", 403);
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   const role = typeof body.role === "string" ? body.role : "records_staff";
   if (fullName.length < 2 || fullName.length > 120) return jsonError("Enter a valid staff name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Enter a valid staff email address.");
-  if (!["records_staff","laboratory_staff","receptionist","nurse"].includes(role)) return jsonError("The selected staff role is not permitted.");
+  if (!["records_staff","laboratory_staff","receptionist","nurse","associate_doctor","pharmacy_staff"].includes(role)) return jsonError("The selected staff role is not permitted.");
 
   const admin = createSupabaseAdminClient();
   const appBaseUrl = "https://emr.omololuhospital.com";
@@ -149,7 +149,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can update staff access.", 403);
+  if (!context.staff.is_primary_doctor) return jsonError("Only the primary doctor can update staff access.", 403);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   const staffId = typeof body.staff_id === "string" ? body.staff_id : "";
@@ -164,7 +164,9 @@ export async function PATCH(request: NextRequest) {
 
   const { error } = await admin.from("staff_profiles").update({
     is_active: active,
-    deleted_at: active ? null : new Date().toISOString(),
+    // Deactivated profiles must remain listed so the primary doctor can reactivate them.
+    // Only the separate Delete action archives a profile by setting deleted_at.
+    deleted_at: null,
   }).eq("id", staffId);
   if (error) return jsonError("Unable to update staff access.", 500);
   if (target.auth_user_id) {
@@ -188,7 +190,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can delete staff accounts.", 403);
+  if (!context.staff.is_primary_doctor) return jsonError("Only the primary doctor can delete staff accounts.", 403);
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
