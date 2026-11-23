@@ -4,6 +4,7 @@ import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sd
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,9 +86,10 @@ export async function POST(request: NextRequest) {
     content_type:"application/pdf",file_size_bytes:bytes.byteLength,uploaded_by:context.staff.id,
     review_status:"approved",reviewed_by:context.staff.id,reviewed_at:new Date().toISOString(),review_note:null
   };
+  const documentDb=existingDocument?createSupabaseAdminClient():context.supabase;
   const saved=existingDocument
-    ? await context.supabase.from("patient_documents").update(documentFields).eq("id",existingDocument.id).eq("patient_id",patientId).select("id").single()
-    : await context.supabase.from("patient_documents").insert(documentFields).select("id").single();
+    ? await documentDb.from("patient_documents").update(documentFields).eq("id",existingDocument.id).eq("patient_id",patientId).select("id").single()
+    : await documentDb.from("patient_documents").insert(documentFields).select("id").single();
   if(saved.error||!saved.data){await client.send(new DeleteObjectCommand({Bucket:getR2BucketName(),Key:key}));return jsonError("The referral letter could not be saved to the patient record.",500);}
   if(existingDocument)await client.send(new DeleteObjectCommand({Bucket:getR2BucketName(),Key:existingDocument.storage_key})).catch(()=>undefined);
   const record=saved.data;
