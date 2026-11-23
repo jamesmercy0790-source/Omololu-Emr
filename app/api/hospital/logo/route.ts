@@ -3,7 +3,7 @@ import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sd
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function GET(){
 }
 export async function POST(request:NextRequest){
   const staff=await getStaffContext();if(!staff)return jsonError("Authentication required.",401);
-  if(staff.staff.role!=="doctor")return jsonError("Only the doctor can change hospital branding.",403);
+  if(!isPrimaryDoctor(staff))return jsonError("Only the doctor can change hospital branding.",403);
   const form=await request.formData().catch(()=>null);const file=form?.get("logo");
   if(!(file instanceof File))return jsonError("Choose a hospital logo.");
   if(file.size<1||file.size>maxBytes)return jsonError("Choose an image up to 5 MB.");
