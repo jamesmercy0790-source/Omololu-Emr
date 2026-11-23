@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStaffContext,isPrimaryDoctor,jsonError,writeAudit } from "@/lib/server/auth";
 import { createReferralDocument } from "@/lib/server/referral";
+import { DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { getR2BucketName,getR2Client } from "@/lib/server/r2";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const noStore={"Cache-Control":"no-store, max-age=0"};
@@ -40,6 +42,7 @@ export async function PATCH(req:NextRequest){
   if(note.length<3)return jsonError("Add a short reason for rejecting this request.");
   const {error:updateError}=await admin.from("doctor_approval_requests").update({status:"rejected",reviewed_by:c.staff.id,reviewed_at:new Date().toISOString(),review_note:note}).eq("id",id).eq("status","pending");
   if(updateError)return jsonError("Unable to save the rejection decision.",500);
+  if(request.request_type==="questionnaire.create"&&typeof request.payload?.storage_key==="string")await getR2Client().send(new DeleteObjectCommand({Bucket:getR2BucketName(),Key:request.payload.storage_key})).catch(()=>{});
   await writeAudit({actorStaffId:c.staff.id,action:"doctor_approval.rejected",entityType:"doctor_approval_request",entityId:id,status:"rejected",metadata:{request_type:request.request_type,review_note:note}});
   return Response.json({ok:true,decision},{headers:noStore});
  }
@@ -81,8 +84,9 @@ export async function PATCH(req:NextRequest){
    const {error}=await admin.from("patients").update(safe).eq("id",patientId);if(error)throw new Error("The approved patient update could not be saved.");
   }else if(type==="questionnaire.create"){
    const title=String(payload.title||"").trim(),schema=payload.schema;
-   if(title.length<2||!Array.isArray(schema)||!schema.length)throw new Error("The questionnaire details are invalid.");
-   const {error}=await admin.from("questionnaires").insert({title,description:typeof payload.description==="string"?payload.description:null,schema,created_by:c.staff.id});if(error)throw new Error("The approved questionnaire could not be created.");
+   if(title.length<2||!Array.isArray(schema))throw new Error("The questionnaire details are invalid.");
+   const insert={title,description:typeof payload.description==="string"?payload.description:null,schema,created_by:c.staff.id,storage_key:typeof payload.storage_key==="string"?payload.storage_key:null,original_file_name:typeof payload.original_file_name==="string"?payload.original_file_name:null,content_type:typeof payload.content_type==="string"?payload.content_type:null,file_size_bytes:Number.isFinite(Number(payload.file_size_bytes))?Number(payload.file_size_bytes):null,uploaded_by:typeof payload.uploaded_by==="string"?payload.uploaded_by:null};
+   const {error}=await admin.from("questionnaires").insert(insert);if(error)throw new Error("The approved questionnaire could not be created.");
   }else if(type==="medication.create"){
    const name=String(payload.name||"").trim();if(name.length<2)throw new Error("The medication name is invalid.");
    const optional=(v:unknown,max=160)=>typeof v==="string"&&v.trim()?v.trim().slice(0,max):null;
