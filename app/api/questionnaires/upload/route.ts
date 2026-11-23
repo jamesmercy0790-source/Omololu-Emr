@@ -30,7 +30,7 @@ export async function POST(req:NextRequest){
    await writeAudit({actorStaffId:c.staff.id,action:"questionnaire.submitted_for_approval",entityType:"doctor_approval_request",entityId:request.id,status:"pending",metadata:{title:safeTitle,file_name:file.name}});
    return Response.json({ok:true,submitted_for_approval:true,request_id:request.id},{status:202,headers:{"Cache-Control":"no-store, max-age=0"}});
   }
-  const {data,error}=await c.supabase.from("questionnaires").insert(payload).select("id,title,description,schema,storage_key,original_file_name,content_type,file_size_bytes,is_active,created_at").single();
+  const {data,error}=await c.supabase.from("questionnaires").insert({...payload,created_by:c.staff.id}).select("id,title,description,schema,storage_key,original_file_name,content_type,file_size_bytes,is_active,created_at").single();
   if(error||!data){await getR2Client().send(new DeleteObjectCommand({Bucket:getR2BucketName(),Key:key})).catch(()=>{});return jsonError("Unable to save the questionnaire file.",500);}
   await writeAudit({actorStaffId:c.staff.id,action:"questionnaire.uploaded",entityType:"questionnaire",entityId:data.id,metadata:{title:safeTitle,file_name:file.name}});
   return Response.json({ok:true,questionnaire:data},{status:201,headers:{"Cache-Control":"no-store, max-age=0"}});
