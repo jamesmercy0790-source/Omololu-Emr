@@ -18,7 +18,17 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (staff.staff.role !== "doctor") return jsonError("Only the doctor can issue prescriptions.", 403);
+  if (staff.staff.role === "associate_doctor") {
+    const body = await request.json().catch(()=>null) as Record<string,unknown>|null;
+    if (!body || typeof body.patient_id !== "string") return jsonError("A patient is required.");
+    const {data:patient}=await staff.supabase.from("patients").select("id").eq("id",body.patient_id).maybeSingle();
+    if(!patient)return jsonError("Patient not found.",404);
+    const {data,error}=await staff.supabase.from("approval_requests").insert({requested_by:staff.staff.id,request_type:"prescription",patient_id:body.patient_id,title:"Prescription for approval",payload:body,status:"pending"}).select("id,status").single();
+    if(error||!data)return jsonError("Unable to submit the prescription for approval.",500);
+    await writeAudit({actorStaffId:staff.staff.id,action:"approval_request.submitted",entityType:"approval_request",entityId:data.id,patientId:body.patient_id,status:"pending",metadata:{request_type:"prescription"}});
+    return Response.json({ok:true,approval_request:data},{status:201});
+  }
+  if (staff.staff.role !== "doctor" || !staff.staff.is_primary_doctor) return jsonError("Only the primary doctor can issue prescriptions directly.", 403);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   const patientId = typeof body.patient_id === "string" ? body.patient_id : "";
