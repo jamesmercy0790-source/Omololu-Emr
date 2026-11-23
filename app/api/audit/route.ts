@@ -14,7 +14,7 @@ export async function GET(req:NextRequest){
   const events=data??[];
   const actorIds=Array.from(new Set(events.map(event=>event.actor_staff_id).filter((id):id is string=>Boolean(id))));
   const admin=createSupabaseAdminClient();
-  const {data:actors}=actorIds.length?await admin.from("staff_profiles").select("id,full_name,email,role").in("id",actorIds):{data:[]};
-  const byId=new Map((actors??[]).map(actor=>[actor.id,actor]));
+  const {data:actors}=actorIds.length?await admin.from("staff_profiles").select("id,full_name,email,role,is_primary_doctor").in("id",actorIds):{data:[]};
+  const byId=new Map((actors??[]).map(actor=>[actor.id,{...actor,full_name:actor.is_primary_doctor?"Dr. Omololu-Aso":actor.full_name}]));
   return Response.json({ok:true,events:events.map(event=>({...event,actor:event.actor_staff_id?byId.get(event.actor_staff_id)??null:null}))},{headers:{"Cache-Control":"no-store, max-age=0"}});
 }
