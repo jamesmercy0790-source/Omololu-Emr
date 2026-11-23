@@ -1,14 +1,14 @@
 import { NextRequest } from "next/server";
 import nodemailer from "nodemailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { getStaffContext, isPrimaryDoctor, jsonError, writeAudit } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can manage staff accounts.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the doctor can manage staff accounts.", 403);
   const { data, error } = await context.supabase
     .from("staff_profiles")
     .select("id,full_name,email,role,is_active,is_primary_doctor,created_at,deleted_at,invitation_accepted_at")
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   const role = typeof body.role === "string" ? body.role : "records_staff";
   if (fullName.length < 2 || fullName.length > 120) return jsonError("Enter a valid staff name.");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return jsonError("Enter a valid staff email address.");
-  if (!["records_staff","laboratory_staff","receptionist","nurse"].includes(role)) return jsonError("The selected staff role is not permitted.");
+  if (!["records_staff","laboratory_staff","receptionist","nurse","doctor","pharmacy_staff"].includes(role)) return jsonError("The selected staff role is not permitted.");
 
   const admin = createSupabaseAdminClient();
   const appBaseUrl = "https://emr.omololuhospital.com";
@@ -158,13 +158,14 @@ export async function PATCH(request: NextRequest) {
   if (staffId === context.staff.id) return jsonError("You cannot deactivate your own doctor account.");
   const admin = createSupabaseAdminClient();
   const { data: target, error: targetError } = await admin.from("staff_profiles")
-    .select("id,auth_user_id,is_primary_doctor").eq("id", staffId).maybeSingle();
+    .select("id,auth_user_id,is_primary_doctor,invitation_accepted_at").eq("id", staffId).maybeSingle();
   if (targetError || !target) return jsonError("Staff record not found.", 404);
   if (target.is_primary_doctor) return jsonError("The primary doctor account cannot be deactivated here.", 403);
+  if (active && !target.invitation_accepted_at) return jsonError("This staff member must accept the invitation before access can be reactivated.", 409);
 
   const { error } = await admin.from("staff_profiles").update({
     is_active: active,
-    deleted_at: active ? null : new Date().toISOString(),
+    deleted_at: null,
   }).eq("id", staffId);
   if (error) return jsonError("Unable to update staff access.", 500);
   if (target.auth_user_id) {
