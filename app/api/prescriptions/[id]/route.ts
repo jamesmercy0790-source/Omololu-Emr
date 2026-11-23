@@ -4,7 +4,7 @@ export const dynamic="force-dynamic";
 export const runtime="nodejs";
 export async function GET(_request:Request,context:{params:Promise<{id:string}>}){
  const c=await getStaffContext();if(!c)return jsonError("Authentication required.",401);
- if(!["doctor","records_staff","nurse"].includes(c.staff.role))return jsonError("You cannot export prescriptions.",403);
+ if(!["doctor","associate_doctor","records_staff","nurse"].includes(c.staff.role))return jsonError("You cannot export prescriptions.",403);
  const {id}=await context.params;
  try{
   const {bytes,patient}=await createPrescriptionPdf(c.supabase,id);

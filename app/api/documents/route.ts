@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
 const allowedTypes = new Set(["application/pdf","image/jpeg","image/png"]);
@@ -86,4 +87,23 @@ export async function PUT(request: NextRequest) {
   }
   await writeAudit({actorStaffId:staff.staff.id,action:"document.uploaded",entityType:"patient_document",entityId:data.id,patientId,status:"uploaded",metadata:{review_status:staff.staff.role==="doctor"?"accepted":"pending"}});
   return Response.json({ok:true,document:data},{status:201,headers:{"Cache-Control":"no-store, max-age=0"}});
+}
+
+export async function DELETE(request:NextRequest){
+  const staff=await getStaffContext();
+  if(!staff)return jsonError("Authentication required.",401);
+  if(staff.staff.role!=="doctor"||!staff.staff.is_primary_doctor)return jsonError("Only the primary doctor can delete patient documents.",403);
+  const id=request.nextUrl.searchParams.get("id")||"";
+  if(!id)return jsonError("A document ID is required.");
+  const admin=createSupabaseAdminClient();
+  const {data:record,error:readError}=await admin.from("patient_documents").select("id,patient_id,storage_key,original_file_name").eq("id",id).maybeSingle();
+  if(readError||!record)return jsonError("Patient document not found.",404);
+  const {error:deleteError}=await admin.from("patient_documents").delete().eq("id",id);
+  if(deleteError)return jsonError("The document record could not be deleted.",500);
+  const {DeleteObjectCommand}=await import("@aws-sdk/client-s3");
+  const r2=await import("@/lib/server/r2");
+  try{await r2.getR2Client().send(new DeleteObjectCommand({Bucket:r2.getR2BucketName(),Key:record.storage_key}));}
+  catch{return jsonError("The document was removed from the patient record, but its private storage copy could not be removed. Contact the administrator.",500);}
+  await writeAudit({actorStaffId:staff.staff.id,action:"document.deleted",entityType:"patient_document",entityId:id,patientId:record.patient_id,metadata:{file_name:record.original_file_name}});
+  return Response.json({ok:true},{headers:{"Cache-Control":"no-store, max-age=0"}});
 }

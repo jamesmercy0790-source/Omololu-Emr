@@ -33,6 +33,14 @@ export async function POST(request: NextRequest) {
   if (!["routine","urgent","emergency"].includes(urgency)) return jsonError("Choose a valid referral urgency.");
   const {data:patient,error} = await context.supabase.from("patients").select("id,full_name,card_number,date_of_birth,gender").eq("id",patientId).maybeSingle();
   if (error || !patient) return jsonError("Patient not found.",404);
+  const approvalRequestId=typeof body?.approval_request_id==="string"?body.approval_request_id:"";
+  if(approvalRequestId){
+    const {data:prior}=await context.supabase.from("patient_documents").select("id,storage_key,original_file_name").eq("patient_id",patientId).eq("document_type","Referral Letter").contains("metadata",{approval_request_id:approvalRequestId}).maybeSingle();
+    if(prior){
+      const downloadUrl=await getSignedUrl(getR2Client(),new GetObjectCommand({Bucket:getR2BucketName(),Key:prior.storage_key,ResponseContentDisposition:"attachment; filename=\""+prior.original_file_name+"\""}),{expiresIn:60});
+      return Response.json({ok:true,document_id:prior.id,download_url:downloadUrl},{headers:{"Cache-Control":"no-store, max-age=0"}});
+    }
+  }
   const documentId=typeof body?.document_id==="string"?body.document_id:"";
   let existingDocument:{id:string;patient_id:string;document_type:string;storage_key:string}|null=null;
   if(documentId){
@@ -40,7 +48,7 @@ export async function POST(request: NextRequest) {
     if(existingError||!existing||existing.patient_id!==patientId||existing.document_type!=="Referral Letter")return jsonError("Only an existing referral letter for this patient can be edited.",404);
     existingDocument=existing;
   }
-  const referralMetadata={facility,recipient,reason,summary,diagnosis,urgency};
+  const referralMetadata={facility,recipient,reason,summary,diagnosis,urgency,...(approvalRequestId?{approval_request_id:approvalRequestId}:{})};
   const hospitalAddress = process.env.HOSPITAL_ADDRESS?.trim();
   const hospitalPhone = process.env.HOSPITAL_PHONE?.trim();
   const doc = new PDFDocument({size:"A4",margin:52,info:{Title:"Referral Letter - "+patient.full_name,Author:"Omololu Hospital"}});
