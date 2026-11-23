@@ -30,6 +30,8 @@ type TabName = "Summary"|"Consultations"|"Diagnoses"|"Medication"|"Laboratory"|"
 
 const roleSections:Record<string,string[]> = {
   doctor:["Overview","Patients","Appointments","Laboratory","Medical Records","Prescriptions","Staff & Access","Approval & Review","Audit History","Settings"],
+  associate_doctor:["Patients","Appointments","Laboratory","Medical Records","Prescriptions","Approval & Review","Settings"],
+  pharmacy_staff:["Patients","Prescriptions","Settings"],
   nurse:["Patients","Medical Records","Settings"],
   records_staff:["Patients","Medical Records","Settings"],
   laboratory_staff:["Patients","Laboratory","Settings"],
@@ -37,6 +39,8 @@ const roleSections:Record<string,string[]> = {
 };
 const patientTabsByRole:Record<string,TabName[]> = {
   doctor:["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"],
+  associate_doctor:["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"],
+  pharmacy_staff:["Summary","Medication"],
   nurse:["Summary","Consultations","Diagnoses","Medication","Laboratory","Documents","Family","Questionnaires"],
   records_staff:["Summary","Medication","Laboratory","Documents"],
   laboratory_staff:["Laboratory","Documents"],
@@ -213,7 +217,7 @@ export default function HealthDesk() {
   const refreshOverview=useCallback(async()=>{const r=await api("/api/overview");setCounts(r.counts);},[]);
   const refreshPrescriptions=useCallback(async()=>{const r=await api("/api/prescriptions");setPrescriptions(r.prescriptions??[]);},[]);
   const refreshMedicationCatalog=useCallback(async()=>{const r=await api("/api/medications");setMedicationCatalog(r.medications??[]);},[]);
-  const refreshStaff=useCallback(async()=>{if(staff?.role!=="doctor")return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role]);
+  const refreshStaff=useCallback(async()=>{if(!staff?.is_primary_doctor)return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role]);
   const refreshReviews=useCallback(async()=>{if(staff?.role!=="doctor")return;const r=await api("/api/reviews");setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]});},[staff?.role]);
 
   useEffect(()=>{
@@ -225,9 +229,9 @@ export default function HealthDesk() {
         const allowed=roleSections[role]??[];
         const [p,summary,a,rx]=await Promise.all([
           api("/api/patients?limit=200"),
-          role==="doctor"?api("/api/overview"):Promise.resolve({counts:{patients:0,upcoming_appointments:0,laboratory_results:0,consultations:0}}),
+          role==="doctor"&&me.staff?.is_primary_doctor?api("/api/overview"):Promise.resolve({counts:{patients:0,upcoming_appointments:0,laboratory_results:0,consultations:0}}),
           ["doctor","receptionist"].includes(role)?api("/api/appointments"):Promise.resolve({appointments:[]}),
-          role==="doctor"?api("/api/prescriptions"):Promise.resolve({prescriptions:[]})
+          ["doctor","associate_doctor","pharmacy_staff"].includes(role)?api("/api/prescriptions"):Promise.resolve({prescriptions:[]})
         ]);
         if(cancelled)return;
         setStaff(me.staff);setPatients(p.patients??[]);setCounts(summary.counts);setAppointments(a.appointments??[]);setPrescriptions(rx.prescriptions??[]);
@@ -254,7 +258,7 @@ export default function HealthDesk() {
 
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-open-patient-tabs",JSON.stringify({ids:openPatients.map(p=>p.id),selectedId:selectedPatient?.id??null}));}},[openPatients,selectedPatient]);
   useEffect(()=>{if(patientTabsReady.current){localStorage.setItem("omololu-active-section",active);}},[active]);
-  useEffect(()=>{if(active==="Audit History"&&staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(e=>notify(e.message));if(active==="Staff & Access"&&staff?.role==="doctor")api("/api/staff").then(r=>setStaffList(r.staff??[])).catch(e=>notify(e.message));if(active==="Approval & Review"&&staff?.role==="doctor"){api("/api/reviews").then(r=>setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]})).catch(e=>notify(e.message));api("/api/patient-card-requests").then(r=>setCardRequests(r.requests??[])).catch(e=>notify(e.message));}},[active,staff]);
+  useEffect(()=>{if(active==="Audit History"&&staff?.role==="doctor")api("/api/audit").then(r=>setAudit(r.events??[])).catch(e=>notify(e.message));if(active==="Staff & Access"&&staff?.role==="doctor")api("/api/staff").then(r=>setStaffList(r.staff??[])).catch(e=>notify(e.message));if(active==="Approval & Review"&&staff?.is_primary_doctor){api("/api/reviews").then(r=>setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[]})).catch(e=>notify(e.message));api("/api/patient-card-requests").then(r=>setCardRequests(r.requests??[])).catch(e=>notify(e.message));}},[active,staff]);
   useEffect(()=>{if(staff?.id){api("/api/profile/photo").then(r=>setProfilePhotoUrl(r.url??null)).catch(()=>setProfilePhotoUrl(null));}if(staff?.role==="doctor"){api("/api/hospital/logo").then(r=>setHospitalLogoUrl(r.url??null)).catch(()=>setHospitalLogoUrl(null));}},[staff?.id,staff?.role]);
   async function uploadHospitalLogo(selected:File|null){
     if(!selected)return;const payload=new FormData();payload.set("logo",selected);setHospitalLogoBusy(true);
@@ -507,7 +511,8 @@ export default function HealthDesk() {
     router.replace("/login");router.refresh();
   }
 
-  const isDoctor=staff?.role==="doctor";
+  const isDoctor=staff?.is_primary_doctor===true;
+  const isClinicalDoctor=staff?.role==="doctor"||staff?.role==="associate_doctor";
   const allowedSections=roleSections[staff?.role||""]??[];
   const visiblePatientTabs=patientTabsByRole[staff?.role||""]??[];
   const pageDescription:Record<string,string>={Overview:"Hospital activity and upcoming care.",Patients:"Register, search and manage patient profiles.",Appointments:"Daily and weekly patient scheduling.",Laboratory:"Patient laboratory uploads and results.", "Medical Records":"Clinical history, documents and patient summaries.",Prescriptions:"Medication records and prescription history.","Staff & Access":"Invite staff and manage role-based access.","Approval & Review":"Review documents and laboratory submissions from staff.",Settings:"Your staff profile and account information.","Audit History":"Doctor-only record of sensitive system activity."};
