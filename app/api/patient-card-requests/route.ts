@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const context = await getStaffContext();
   if (!context) return jsonError("Authentication required.", 401);
-  if (context.staff.role !== "doctor") return jsonError("Only the doctor can approve patient card changes.", 403);
+  if (!isPrimaryDoctor(context)) return jsonError("Only the primary doctor can approve patient card changes.", 403);
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const requestId = typeof body?.request_id === "string" ? body.request_id : "";
   const decision = body?.decision === "approved" ? "approved" : body?.decision === "rejected" ? "rejected" : "";
