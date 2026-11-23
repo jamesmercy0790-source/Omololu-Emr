@@ -224,6 +224,7 @@ export default function HealthDesk() {
   const refreshOverview=useCallback(async()=>{const r=await api("/api/overview");setCounts(r.counts);},[]);
   const refreshPrescriptions=useCallback(async()=>{const r=await api("/api/prescriptions");setPrescriptions(r.prescriptions??[]);},[]);
   const refreshMedicationCatalog=useCallback(async()=>{const r=await api("/api/medications");setMedicationCatalog(r.medications??[]);},[]);
+  useEffect(()=>{if(["doctor","associate_doctor","pharmacy_staff"].includes(staff?.role||""))void refreshMedicationCatalog().catch(()=>{});},[staff?.role,refreshMedicationCatalog]);
   const refreshStaff=useCallback(async()=>{if(staff?.role!=="doctor")return;const r=await api("/api/staff");setStaffList(r.staff??[]);},[staff?.role]);
   const refreshReviews=useCallback(async()=>{if(staff?.role!=="doctor")return;const [r,referrals,prescriptions]=await Promise.all([api("/api/reviews"),api("/api/referrals"),api("/api/prescriptions/review")]);setReviewQueue({laboratory:r.laboratory??[],documents:r.documents??[],encounters:r.encounters??[],referrals:referrals.referrals??[],prescriptions:prescriptions.requests??[]});},[staff?.role]);
 
