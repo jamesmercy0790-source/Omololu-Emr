@@ -9,7 +9,7 @@ const noStore = { "Cache-Control": "no-store, max-age=0" };
 const allowed = new Set(["application/pdf"]);
 const maxBytes = 15 * 1024 * 1024;
 
-function extensionFor(type: string) {
+function extensionFor() {
   return "pdf";
 }
 
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
   if (!patient) return jsonError("Patient not found.", 404);
 
   const bucket = getR2BucketName();
-  const key = `patients/${patientId}/laboratory/${crypto.randomUUID()}.${extensionFor(contentType)}`;
+  const key = `patients/${patientId}/laboratory/${crypto.randomUUID()}.${extensionFor()}`;
   const client = getR2Client();
   const command = new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType, ContentLength: size });
   const uploadUrl = await getSignedUrl(client, command, { expiresIn: 300 });
