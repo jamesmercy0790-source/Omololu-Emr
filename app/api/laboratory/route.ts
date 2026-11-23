@@ -19,7 +19,7 @@ function validSignature(type: string, bytes: Uint8Array) {
 export async function GET(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (!["doctor","laboratory_staff","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view laboratory records.", 403);
+  if (!["doctor","associate_doctor","laboratory_staff","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view laboratory records.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
   let query = staff.supabase.from("laboratory_results").select("id,patient_id,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,reviewed_by,reviewed_at,review_status,review_note,notes,created_at").order("result_date", { ascending: false }).limit(200);
   if (patientId) query = query.eq("patient_id", patientId);
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const staff = await getStaffContext();
   if (!staff) return jsonError("Authentication required.", 401);
-  if (!["doctor","laboratory_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to upload laboratory results.", 403);
+  if (!["doctor","associate_doctor","laboratory_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to upload laboratory results.", 403);
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return jsonError("Invalid request body."); }
   const patientId = typeof body.patient_id === "string" ? body.patient_id : "";
@@ -86,9 +86,9 @@ export async function PUT(request: NextRequest) {
     laboratory_name: typeof body.laboratory_name === "string" ? body.laboratory_name.trim() : null,
     result_date: typeof body.result_date === "string" && !Number.isNaN(Date.parse(body.result_date)) ? body.result_date : new Date().toISOString().slice(0,10),
     status: "uploaded",
-    review_status: staff.staff.role === "doctor" ? "approved" : "pending",
-    reviewed_by: staff.staff.role === "doctor" ? staff.staff.id : null,
-    reviewed_at: staff.staff.role === "doctor" ? new Date().toISOString() : null,
+    review_status: staff.staff.role === "doctor" && staff.staff.is_primary_doctor ? "approved" : "pending",
+    reviewed_by: staff.staff.role === "doctor" && staff.staff.is_primary_doctor ? staff.staff.id : null,
+    reviewed_at: staff.staff.role === "doctor" && staff.staff.is_primary_doctor ? new Date().toISOString() : null,
     storage_key: key,
     original_file_name: fileName,
     content_type: contentType,
@@ -102,6 +102,6 @@ export async function PUT(request: NextRequest) {
     await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", patientId, status: "failed", metadata: { file_name: fileName, reason: "Database record could not be saved" } }).catch(()=>{});
     return jsonError("The laboratory record could not be saved. The uploaded file has been removed.", 500);
   }
-  await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", entityId: data.id, patientId, status: "uploaded", metadata: { review_status: staff.staff.role === "doctor" ? "accepted" : "pending" } });
+  await writeAudit({ actorStaffId: staff.staff.id, action: "laboratory.uploaded", entityType: "laboratory_result", entityId: data.id, patientId, status: "uploaded", metadata: { review_status: staff.staff.role === "doctor" && staff.staff.is_primary_doctor ? "accepted" : "pending" } });
   return Response.json({ ok: true, result: data }, { status: 201, headers: noStore });
 }
