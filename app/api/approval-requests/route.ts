@@ -25,7 +25,7 @@ export async function POST(request:NextRequest) {
   if(!context)return jsonError("Authentication required.",401);
   if(context.staff.role!=="associate_doctor")return jsonError("Only an associate doctor can submit a clinical approval request.",403);
   const body=await request.json().catch(()=>null) as Record<string,unknown>|null;
-  if(!body||!["prescription","referral"].includes(String(body.request_type)))return jsonError("Choose a supported approval request type.");
+  if(!body||!["prescription","referral","questionnaire"].includes(String(body.request_type)))return jsonError("Choose a supported approval request type.");
   const patientId=typeof body.patient_id==="string"?body.patient_id:"";
   const title=typeof body.title==="string"?body.title.trim().slice(0,180):"";
   const payload=body.payload&&typeof body.payload==="object"&&!Array.isArray(body.payload)?body.payload as Record<string,unknown>:null;
@@ -33,6 +33,7 @@ export async function POST(request:NextRequest) {
   const {data:patient}=await context.supabase.from("patients").select("id").eq("id",patientId).maybeSingle();
   if(!patient)return jsonError("Patient not found.",404);
   if(body.request_type==="prescription"&&(!String(payload.medication_name||"").trim()||!String(payload.dosage||"").trim()))return jsonError("Medication name and dosage are required.");
+  if(body.request_type==="questionnaire"&&(!String(payload.title||"").trim()||!Array.isArray(payload.schema)||!(payload.schema as unknown[]).length))return jsonError("Questionnaire title and questions are required.");
   if(body.request_type==="referral"&&(!String(payload.facility||"").trim()||!String(payload.reason||"").trim()||!String(payload.summary||"").trim()))return jsonError("Referral facility, reason and clinical summary are required.");
   const admin=createSupabaseAdminClient();
   const {data,error}=await admin.from("approval_requests").insert({requested_by:context.staff.id,request_type:body.request_type,patient_id:patientId,title,payload,status:"pending"}).select("id,request_type,title,status,created_at").single();
@@ -56,6 +57,11 @@ export async function PATCH(request:NextRequest) {
   const {data:existing,error:readError}=await admin.from("approval_requests").select("id,request_type,patient_id,requested_by,title,payload,status").eq("id",id).eq("status","pending").maybeSingle();
   if(readError||!existing)return jsonError("This request is no longer pending. Refresh the queue.",409);
   const nextPayload=payload??existing.payload;
+  if(decision==="approved"&&existing.request_type==="questionnaire"){
+    const p=nextPayload as Record<string,unknown>;
+    const {error:insertError}=await admin.from("questionnaires").insert({title:String(p.title).trim(),description:typeof p.description==="string"?p.description:null,schema:p.schema,created_by:existing.requested_by});
+    if(insertError)return jsonError("The questionnaire could not be created from this request.",500);
+  }
   if(decision==="approved"&&existing.request_type==="prescription"){
     const p=nextPayload as Record<string,unknown>;
     if(!String(p.medication_name||"").trim()||!String(p.dosage||"").trim())return jsonError("The prescription needs a medication name and dosage before approval.");
