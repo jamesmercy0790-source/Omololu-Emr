@@ -7,7 +7,7 @@ import { getR2BucketName,getR2Client } from "@/lib/server/r2";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const noStore={"Cache-Control":"no-store, max-age=0"};
-const requestTypes=["prescription.create","referral.create","appointment.create","appointment.update","patient.update","questionnaire.create","medication.create","medication.update"];
+const requestTypes=["prescription.create","referral.create","appointment.create","appointment.update","patient.create","patient.update","questionnaire.create","medication.create","medication.update"];
 export async function GET(){
  const c=await getStaffContext();if(!c)return jsonError("Authentication required.",401);if(!isPrimaryDoctor(c))return jsonError("Only the primary doctor can review approval requests.",403);
  const admin=createSupabaseAdminClient();
@@ -75,6 +75,21 @@ export async function PATCH(req:NextRequest){
    if(typeof updates.status==="string"&&["scheduled","confirmed","checked_in","in_progress","completed","cancelled","no_show"].includes(updates.status))safe.status=updates.status;
    if(!Object.keys(safe).length)throw new Error("No valid appointment changes were supplied.");
    const {error}=await admin.from("appointments").update(safe).eq("id",appointmentId);if(error)throw new Error("The approved appointment update could not be saved.");
+  }else if(type==="patient.create"){
+   const fullName=String(payload.full_name||"").trim(),cardNumber=String(payload.card_number||"").trim();
+   if(fullName.length<2||!cardNumber)throw new Error("The patient registration details are incomplete.");
+   let familyGroupId: string|null=null;
+   if(payload.category==="family"){
+    const base=String(payload.family_base_card_number||"").trim(),suffix=String(payload.family_suffix||"").trim().toLowerCase(),relationship=String(payload.family_relationship||"").trim().toLowerCase();
+    if(!base||!/^[a-z]$/.test(suffix)||!["father","mother","son","daughter","child","guardian","other"].includes(relationship))throw new Error("The family card details are invalid.");
+    const {data:existingGroup}=await admin.from("family_groups").select("id").eq("base_card_number",base).maybeSingle();
+    if(existingGroup)familyGroupId=existingGroup.id;else{const {data:group,error:groupError}=await admin.from("family_groups").insert({base_card_number:base,family_name:fullName,created_by:c.staff.id}).select("id").single();if(groupError||!group)throw new Error("The family card group could not be created.");familyGroupId=group.id;}
+   }
+   const input={...payload,card_number:cardNumber,full_name:fullName,family_group_id:familyGroupId,created_by:c.staff.id};
+   delete (input as Record<string,unknown>).family_base_card_number;
+   const {data:patient,error}=await admin.from("patients").insert(input).select("id").single();
+   if(error||!patient)throw new Error(error?.code==="23505"?"That patient card number already exists.":"The approved patient registration could not be saved.");
+   await writeAudit({actorStaffId:c.staff.id,action:"patient.created",entityType:"patient",entityId:patient.id,patientId:patient.id,metadata:{approved_request_id:id,category:payload.category}});
   }else if(type==="patient.update"){
    const patientId=String(payload.patient_id||"");const updates=payload.updates as Record<string,unknown>|undefined;
    const allowed=["full_name","card_number","date_of_birth","gender","phone","email","address","occupation","marital_status","blood_group","genotype","insurance_provider","insurance_number","emergency_contact_name","emergency_contact_relationship","emergency_contact_phone","notes","status"];
