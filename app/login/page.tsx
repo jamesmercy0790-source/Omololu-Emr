@@ -47,7 +47,7 @@ export default function LoginPage() {
   return (
     <main className="login-shell">
       <section className="login-card">
-        <div className="login-brand"><div className="brand-mark">OH</div><div><strong>Omololu Health Desk</strong><span>Private clinical workspace</span></div></div>
+        <div className="login-brand"><div className="brand-mark"><img src="/favicon" alt="Omololu Hospital logo" /></div><div><strong>Omololu Health Desk</strong><span>Private clinical workspace</span></div></div>
         <div className="login-icon"><LockKeyhole size={20}/></div>
         <h1>Staff sign in</h1>
         <p className="login-copy">Use your authorized hospital account to access patient records.</p>
