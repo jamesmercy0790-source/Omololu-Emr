@@ -66,7 +66,80 @@ export async function POST(request: NextRequest) {
     const port = Number(SMTP_PORT);
     if (!Number.isInteger(port) || port < 1 || port > 65535) return jsonError("The configured SMTP port is invalid.", 503);
     const transporter = nodemailer.createTransport({ host: SMTP_HOST, port, secure: port === 465, auth: { user: SMTP_USER, pass: SMTP_PASSWORD }, tls: { minVersion: "TLSv1.2" }, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 });
-    await transporter.sendMail({ from: EMAIL_FROM_ADDRESS, to: recipient, subject, text: message || "Please find the requested confidential medical document attached.", attachments: [{ filename: attachmentName, content: bytes, contentType: "application/pdf" }, ...(documentType==="medical_record"&&body.include_laboratory_zip===true?await (async()=>{const {data:reports,error}=await staff.supabase.from("laboratory_results").select("id,patient_id,storage_key,original_file_name,content_type,review_status").eq("patient_id",patient.id).eq("review_status","approved").order("result_date",{ascending:false}).limit(100);if(error)throw new Error("Approved laboratory results could not be loaded.");const files:Array<{name:string;data:Buffer}>=[];let totalBytes=0;for(const report of reports??[]){if(report.patient_id!==patient.id||!isPatientFileStorageKey(report.storage_key,patient.id,"laboratory"))throw new Error("A laboratory file is linked to a different patient record. Email delivery was stopped.");if(report.content_type!=="application/pdf")continue;const obj=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:report.storage_key}));if(!obj.Body)continue;const data=Buffer.from(await obj.Body.transformToByteArray());totalBytes+=data.length;if(totalBytes>12*1024*1024)throw new Error("The approved laboratory ZIP exceeds the 12 MB email attachment limit. Send fewer or smaller laboratory reports.");files.push({name:report.original_file_name||("laboratory-"+report.id+".pdf"),data});}if(!files.length)return [];return [{filename:(patient.full_name.replace(/[^a-z0-9-_]+/gi,"_")||"patient")+"_laboratory_results.zip",content:makeZip(files),contentType:"application/zip"}];})():[])] });
+    const attachments = [{ filename: attachmentName, content: bytes, contentType: "application/pdf" }];
+    if (documentType === "medical_record" && body.include_laboratory_zip === true) {
+      const [
+        { data: reports, error: reportsError },
+        { data: patientDocuments, error: documentsError },
+      ] = await Promise.all([
+        staff.supabase.from("laboratory_results")
+          .select("id,patient_id,storage_key,original_file_name,content_type,review_status")
+          .eq("patient_id", patient.id)
+          .eq("review_status", "approved")
+          .order("result_date", { ascending: false })
+          .limit(100),
+        staff.supabase.from("patient_documents")
+          .select("id,patient_id,storage_key,original_file_name,content_type,review_status")
+          .eq("patient_id", patient.id)
+          .eq("review_status", "approved")
+          .order("created_at", { ascending: false })
+          .limit(100),
+      ]);
+      if (reportsError) throw new Error("Approved laboratory results could not be loaded.");
+      if (documentsError) throw new Error("Approved patient documents could not be loaded.");
+
+      const files: Array<{ name: string; data: Buffer }> = [];
+      let totalBytes = 0;
+      const labTypes = new Set(["application/pdf"]);
+      const patientDocumentTypes = new Set(["application/pdf", "image/png", "image/jpeg"]);
+      const appendPatientFile = async (
+        file: { id: string; patient_id: string; storage_key: string; original_file_name: string | null; content_type: string | null },
+        category: "laboratory" | "documents",
+        allowedTypes: ReadonlySet<string>,
+      ) => {
+        if (file.patient_id !== patient.id || !isPatientFileStorageKey(file.storage_key, patient.id, category)) {
+          throw new Error("A patient file is linked to a different patient record. Email delivery was stopped.");
+        }
+        if (!file.content_type || !allowedTypes.has(file.content_type)) return;
+
+        const object = await getR2Client().send(new GetObjectCommand({ Bucket: getR2BucketName(), Key: file.storage_key }));
+        if (!object.Body) return;
+        const data = Buffer.from(await object.Body.transformToByteArray());
+        totalBytes += data.length;
+        if (totalBytes > 12 * 1024 * 1024) {
+          throw new Error("The patient files ZIP exceeds the 12 MB email attachment limit. Send fewer or smaller files.");
+        }
+
+        const extension = file.content_type === "application/pdf" ? "pdf" : file.content_type === "image/png" ? "png" : "jpg";
+        const originalName = file.original_file_name || category + "-" + file.id + "." + extension;
+        const safeName = originalName
+          .replaceAll("/", "_")
+          .replaceAll(String.fromCharCode(92), "_")
+          .replace(/[^a-z0-9._-]/gi, "_")
+          .replace(/^\.+/, "")
+          .slice(0, 160) || "file-" + file.id;
+        files.push({ name: category + "/" + file.id + "-" + safeName, data });
+      };
+
+      for (const report of reports ?? []) await appendPatientFile(report, "laboratory", labTypes);
+      for (const document of patientDocuments ?? []) await appendPatientFile(document, "documents", patientDocumentTypes);
+
+      if (files.length) {
+        attachments.push({
+          filename: (patient.full_name.replace(/[^a-z0-9-_]+/gi, "_") || "patient") + "_laboratory_and_documents.zip",
+          content: makeZip(files),
+          contentType: "application/zip",
+        });
+      }
+    }
+
+    await transporter.sendMail({
+      from: EMAIL_FROM_ADDRESS,
+      to: recipient,
+      subject,
+      text: message || "Please find the requested confidential medical document attached.",
+      attachments,
+    });
     await writeAudit({ actorStaffId: staff.staff.id, action: auditAction, entityType, entityId, patientId: patient.id, metadata: { recipient, subject, documentType } });
     return Response.json({ ok: true, message: "The email was accepted by the configured mail server." }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {

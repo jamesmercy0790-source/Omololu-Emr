@@ -36,11 +36,12 @@ export async function POST(request: NextRequest) {
   if (!patientId || medication.length < 2) return jsonError("A patient and medication name are required.");
   const refills = Number(body.refills ?? 0);
   if (!Number.isInteger(refills) || refills < 0 || refills > 20) return jsonError("Refills must be between 0 and 20.");
+  const optionalUuid = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : null;
   const { data, error } = await staff.supabase.from("prescriptions").insert({
     patient_id: patientId,
-    encounter_id: typeof body.encounter_id === "string" ? body.encounter_id : null,
+    encounter_id: optionalUuid(body.encounter_id),
     prescribed_by: staff.staff.id,
-    medication_catalog_id: typeof body.medication_catalog_id === "string" ? body.medication_catalog_id : null,
+    medication_catalog_id: optionalUuid(body.medication_catalog_id),
     medication_name: medication,
     dosage: typeof body.dosage === "string" ? body.dosage.trim() : null,
     route: typeof body.route === "string" ? body.route.trim() : null,
