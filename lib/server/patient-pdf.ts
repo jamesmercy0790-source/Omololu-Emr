@@ -2,6 +2,7 @@ import "server-only";
 import PDFDocument from "pdfkit";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
+import { isPatientFileStorageKey } from "@/lib/server/patient-file-scope";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type DbRow = Record<string, unknown>;
@@ -38,8 +39,8 @@ export async function createPatientPdf(
     supabase.from("patient_allergies").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
     supabase.from("patient_conditions").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
     supabase.from("prescriptions").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
-    supabase.from("laboratory_results").select("test_name,category,laboratory_name,result_date,status,original_file_name,notes").eq("patient_id", patientId).eq("review_status","approved").order("result_date", { ascending: false }),
-    supabase.from("patient_documents").select("document_type,description,original_file_name,created_at").eq("patient_id", patientId).eq("review_status","approved").order("created_at", { ascending: false }),
+    supabase.from("laboratory_results").select("patient_id,storage_key,test_name,category,laboratory_name,result_date,status,original_file_name,notes").eq("patient_id", patientId).eq("review_status","approved").order("result_date", { ascending: false }),
+    supabase.from("patient_documents").select("patient_id,storage_key,document_type,description,original_file_name,created_at").eq("patient_id", patientId).eq("review_status","approved").order("created_at", { ascending: false }),
     supabase.from("family_history").select("*").eq("patient_id", patientId).order("created_at", { ascending: false }),
   ]);
   if (queries.some(query => query.error)) {
@@ -48,6 +49,17 @@ export async function createPatientPdf(
 
   const [encounters, vitals, allergies, conditions, prescriptions, labs, documents, familyHistory] =
     queries.map(query => (query.data ?? []) as unknown as DbRow[]);
+
+  for (const report of (queries[5].data ?? []) as unknown as DbRow[]) {
+    if (report.patient_id !== patientId || !isPatientFileStorageKey(report.storage_key, patientId, "laboratory")) {
+      throw new Error("A laboratory file is linked to a different patient record. Medical record export was stopped.");
+    }
+  }
+  for (const file of (queries[6].data ?? []) as unknown as DbRow[]) {
+    if (file.patient_id !== patientId || !isPatientFileStorageKey(file.storage_key, patientId, "documents")) {
+      throw new Error("A document is linked to a different patient record. Medical record export was stopped.");
+    }
+  }
 
   const doc = new PDFDocument({
     size: "A4",
