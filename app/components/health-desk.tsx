@@ -227,7 +227,7 @@ export default function HealthDesk() {
         notifiedAppointments.current.add(reminderKey);
         const patientName=item.patients?.full_name||"Patient";
         if("Notification" in window&&Notification.permission==="granted"){
-          new Notification("Omololu Hospital · Appointment in "+minutesBefore+" minutes",{body:patientName+" · "+new Date(item.scheduled_at).toLocaleTimeString("en-NG",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Lagos"}),tag:"appointment-"+item.id+"-"+minutesBefore,renotify:true});
+          new Notification("Omololu Hospital · Appointment in "+minutesBefore+" minutes",{body:patientName+" · "+new Date(item.scheduled_at).toLocaleTimeString("en-NG",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Lagos"}),tag:"appointment-"+item.id+"-"+minutesBefore});
         }
         const sound=new Audio("/sounds/appointment-notification.wav");sound.volume=0.8;
         void sound.play().catch(()=>notify("Appointment alert is due, but the browser blocked the sound. Enable appointment alerts and keep this tab open."));
