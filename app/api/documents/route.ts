@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { isPatientFileStorageKey } from "@/lib/server/patient-file-scope";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -18,11 +19,16 @@ export async function GET(request: NextRequest) {
   if (!staff) return jsonError("Authentication required.", 401);
   if (!["doctor","associate_doctor","records_staff","laboratory_staff","nurse"].includes(staff.staff.role)) return jsonError("You do not have permission to view patient documents.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
-  let query = staff.supabase.from("patient_documents").select("id,patient_id,document_type,description,metadata,original_file_name,content_type,file_size_bytes,uploaded_by,review_status,review_note,reviewed_at,created_at").eq("review_status","approved").order("created_at",{ascending:false}).limit(200);
+  let query = staff.supabase.from("patient_documents").select("id,patient_id,storage_key,document_type,description,metadata,original_file_name,content_type,file_size_bytes,uploaded_by,review_status,review_note,reviewed_at,created_at").eq("review_status","approved").order("created_at",{ascending:false}).limit(200);
   if (patientId) query = query.eq("patient_id",patientId);
   const {data,error}=await query;
   if(error) return jsonError("Unable to retrieve patient documents.",500);
-  return Response.json({ok:true,documents:data??[]},{headers:{"Cache-Control":"no-store, max-age=0"}});
+  const documents = (data ?? []).flatMap(({ storage_key, ...document }) =>
+    typeof document.patient_id === "string" && isPatientFileStorageKey(storage_key, document.patient_id, "documents")
+      ? [document]
+      : [],
+  );
+  return Response.json({ok:true,documents},{headers:{"Cache-Control":"no-store, max-age=0"}});
 }
 
 export async function POST(request: NextRequest) {
@@ -98,6 +104,7 @@ export async function DELETE(request:NextRequest){
   const admin=createSupabaseAdminClient();
   const {data:record,error:readError}=await admin.from("patient_documents").select("id,patient_id,storage_key,original_file_name").eq("id",id).maybeSingle();
   if(readError||!record)return jsonError("Patient document not found.",404);
+  if(!isPatientFileStorageKey(record.storage_key,record.patient_id,"documents"))return jsonError("File ownership could not be verified.",404);
   const {error:deleteError}=await admin.from("patient_documents").delete().eq("id",id);
   if(deleteError)return jsonError("The document record could not be deleted.",500);
   const {DeleteObjectCommand}=await import("@aws-sdk/client-s3");

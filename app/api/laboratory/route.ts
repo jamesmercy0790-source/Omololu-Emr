@@ -3,6 +3,7 @@ import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, PutObjectComm
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { getStaffContext, jsonError, writeAudit } from "@/lib/server/auth";
+import { isPatientFileStorageKey } from "@/lib/server/patient-file-scope";
 
 export const dynamic = "force-dynamic";
 const noStore = { "Cache-Control": "no-store, max-age=0" };
@@ -20,11 +21,16 @@ export async function GET(request: NextRequest) {
   if (!staff) return jsonError("Authentication required.", 401);
   if (!["doctor","associate_doctor","laboratory_staff","nurse","records_staff"].includes(staff.staff.role)) return jsonError("You do not have permission to view laboratory records.", 403);
   const patientId = request.nextUrl.searchParams.get("patient_id");
-  let query = staff.supabase.from("laboratory_results").select("id,patient_id,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,reviewed_by,reviewed_at,review_status,review_note,notes,created_at").eq("review_status","approved").order("result_date", { ascending: false }).limit(200);
+  let query = staff.supabase.from("laboratory_results").select("id,patient_id,storage_key,test_name,category,laboratory_name,result_date,status,original_file_name,content_type,file_size_bytes,reviewed_by,reviewed_at,review_status,review_note,notes,created_at").eq("review_status","approved").order("result_date", { ascending: false }).limit(200);
   if (patientId) query = query.eq("patient_id", patientId);
   const { data, error } = await query;
   if (error) return jsonError("Unable to retrieve laboratory records.", 500);
-  return Response.json({ ok: true, results: data ?? [] }, { headers: noStore });
+  const results = (data ?? []).flatMap(({ storage_key, ...result }) =>
+    typeof result.patient_id === "string" && isPatientFileStorageKey(storage_key, result.patient_id, "laboratory")
+      ? [result]
+      : [],
+  );
+  return Response.json({ ok: true, results }, { headers: noStore });
 }
 
 export async function POST(request: NextRequest) {
