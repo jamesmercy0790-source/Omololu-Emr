@@ -80,13 +80,20 @@ jobs:
       - name: Smoke-test staged production deployment
         env:
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.url }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-connrefused \
-            "$DEPLOYMENT_URL/api/health" --output /tmp/health.json
+          vercel curl "$DEPLOYMENT_URL/api/health" --fail --silent --show-error \
+            --retry 10 --retry-delay 3 --retry-connrefused --output /tmp/health.json
           node -e '
             const fs = require("node:fs");
-            const health = JSON.parse(fs.readFileSync("/tmp/health.json", "utf8"));
+            let health;
+            try {
+              health = JSON.parse(fs.readFileSync("/tmp/health.json", "utf8"));
+            } catch {
+              console.error("The staged health endpoint returned non-JSON content.");
+              process.exit(1);
+            }
             if (health.ok !== true) {
               console.error("EMR health check is not ready:", health);
               process.exit(1);
@@ -100,13 +107,21 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
 
       - name: Verify the production EMR domain
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-connrefused \
-            "https://emr.omololuhospital.com/api/health" --output /tmp/production-health.json
+          vercel curl "https://emr.omololuhospital.com/api/health" --fail --silent --show-error \
+            --retry 10 --retry-delay 3 --retry-connrefused --output /tmp/production-health.json
           node -e '
             const fs = require("node:fs");
-            const health = JSON.parse(fs.readFileSync("/tmp/production-health.json", "utf8"));
+            let health;
+            try {
+              health = JSON.parse(fs.readFileSync("/tmp/production-health.json", "utf8"));
+            } catch {
+              console.error("The production health endpoint returned non-JSON content.");
+              process.exit(1);
+            }
             if (health.ok !== true) {
               console.error("Production EMR health check failed:", health);
               process.exit(1);
