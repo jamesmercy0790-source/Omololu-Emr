@@ -3,6 +3,7 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { getStaffContext, jsonError } from "@/lib/server/auth";
+import { isPatientFileStorageKey } from "@/lib/server/patient-file-scope";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     .select("id,patient_id,storage_key,original_file_name,content_type,review_status,uploaded_by")
     .eq("id", id).maybeSingle();
   if (error || !record) return jsonError("File record not found or access denied.", 404);
+  const category = kind === "laboratory" ? "laboratory" : "documents";
+  if (typeof record.patient_id !== "string" || !isPatientFileStorageKey(record.storage_key, record.patient_id, category)) return jsonError("File ownership could not be verified.", 404);
   if(record.review_status!=="approved"&&!staff.staff.is_primary_doctor&&record.uploaded_by!==staff.staff.id) return jsonError("This file is not available in the patient record until the doctor approves it.",403);
   const download = request.nextUrl.searchParams.get("download") === "1";
   const safeName = String(record.original_file_name || "patient-document").replace(/[\\r\\n"]/g, "_");
