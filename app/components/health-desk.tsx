@@ -68,6 +68,12 @@ async function api(path:string, method="GET", body?:unknown) {
     cache:"no-store",
   });
   const result = await response.json().catch(()=>({}));
+  if (response.status === 401) {
+    if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+      window.location.replace("/login?session=expired");
+    }
+    throw new Error("Your session expired. Sign in again to continue.");
+  }
   if (!response.ok || !result.ok) throw new Error(result.error || "The request could not be completed.");
   return result;
 }
