@@ -1,25 +1,43 @@
 import "server-only";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import PDFDocument from "pdfkit";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getR2BucketName, getR2Client } from "@/lib/server/r2";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 type PrescriptionRow={id:string;patient_id:string;prescribed_by:string;created_at:string;medication_name:string;dosage:string|null;route:string|null;frequency:string|null;duration:string|null;quantity:number|null;refills:number;instructions:string|null};
 type PatientRow={id:string;full_name:string;card_number:string;date_of_birth:string|null;gender:string|null;phone:string|null};
 function ageFromDob(dob:string|null){if(!dob)return "—";const birth=new Date(dob);if(Number.isNaN(birth.getTime()))return "—";const now=new Date();let age=now.getFullYear()-birth.getFullYear();if(now.getMonth()<birth.getMonth()||(now.getMonth()===birth.getMonth()&&now.getDate()<birth.getDate()))age--;return age>=0?String(age):"—";}
+async function loadHospitalLogo():Promise<Buffer|null>{
+ try{
+  const admin=createSupabaseAdminClient();
+  const {data,error}=await admin.from("hospital_branding").select("logo_storage_key").eq("id",1).maybeSingle();
+  const key=data?.logo_storage_key;
+  if(error||typeof key!=="string"||!key.startsWith("hospital/branding/"))return null;
+  const object=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:key}));
+  if(!object.Body||!["image/jpeg","image/png"].includes(object.ContentType??"")||(object.ContentLength??0)>5*1024*1024)return null;
+  const bytes=await object.Body.transformToByteArray();
+  if(bytes.byteLength<1||bytes.byteLength>5*1024*1024)return null;
+  return Buffer.from(bytes);
+ }catch{return null;}
+}
 function drawHospitalMark(doc:PDFKit.PDFDocument,x:number,y:number){doc.save().lineWidth(2.1).strokeColor("#253C4C");doc.path("M "+(x+19)+" "+(y+31)+" C "+(x+10)+" "+(y+24)+", "+(x+1)+" "+(y+18)+", "+(x+4)+" "+(y+10)+" C "+(x+7)+" "+(y+2)+", "+(x+17)+" "+(y+3)+", "+(x+20)+" "+(y+11)+" C "+(x+25)+" "+(y+1)+", "+(x+37)+" "+(y+3)+", "+(x+38)+" "+(y+13)+" C "+(x+39)+" "+(y+20)+", "+(x+29)+" "+(y+27)+", "+(x+19)+" "+(y+31)).stroke();doc.moveTo(x+5,y+17).lineTo(x+12,y+17).lineTo(x+16,y+11).lineTo(x+21,y+23).lineTo(x+26,y+15).lineTo(x+33,y+15).stroke();doc.restore();}
 export async function createPrescriptionPdf(supabase:SupabaseClient,id:string):Promise<{bytes:Buffer;prescription:PrescriptionRow;patient:PatientRow}>{
  const {data:pd,error}=await supabase.from("prescriptions").select("*").eq("id",id).maybeSingle();if(error||!pd)throw new Error("Prescription not found or access denied.");const prescription=pd as unknown as PrescriptionRow;
  const {data:pt,error:pe}=await supabase.from("patients").select("id,full_name,card_number,date_of_birth,gender,phone").eq("id",prescription.patient_id).maybeSingle();if(pe||!pt)throw new Error("Patient record not found.");const patient=pt as unknown as PatientRow;
  const {data:doctor}=await supabase.from("staff_profiles").select("full_name,is_primary_doctor").eq("id",prescription.prescribed_by).maybeSingle();const doctorName=doctor?.is_primary_doctor?"Dr. Omololu-Aso":doctor?.full_name||"Authorized clinician";
  const doc=new PDFDocument({size:[396,612],margin:0,info:{Title:"Omololu Hospital Prescription",Author:"Omololu Hospital"}});const chunks:Buffer[]=[];const complete=new Promise<Buffer>((resolve,reject)=>{doc.on("data",(c:Buffer)=>chunks.push(Buffer.from(c)));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject);});
- const left=24,right=372,width=348;drawHospitalMark(doc,31,25);
- doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(21).text("OMOLOLU HOSPITAL",75,24,{width:285,align:"center",characterSpacing:0.2});
- doc.fillColor("#27313A").font("Helvetica").fontSize(6.1).text(process.env.HOSPITAL_ADDRESS?.trim()||"The Beacon Plaza, Opposite Grandmart Store, Akobo Ojuirin, Ibadan, Oyo State, Nigeria",76,49,{width:286,align:"center"});
- doc.font("Helvetica-Bold").fontSize(8.2).text("Tel: +234 806 748 9645, +234 803 377 0933",68,62,{width:294,align:"center"});doc.font("Helvetica").fontSize(7.2).text("Email: info@omololuhospital.com",68,74,{width:294,align:"center"});
- doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(10).text("Prescription form",left,99,{width:180});doc.font("Helvetica-Bold").fontSize(9).text("Date:",260,99,{width:35});doc.font("Helvetica").fontSize(8.5).text(new Date(prescription.created_at).toLocaleDateString("en-NG"),294,99,{width:78});
- doc.lineWidth(1).strokeColor("#333333").rect(left,121,width,455).stroke();doc.moveTo(left,150).lineTo(right,150).stroke();doc.moveTo(left,177).lineTo(right,177).stroke();
- doc.font("Helvetica-Bold").fontSize(8.4).fillColor("#222222").text("Clinic:",left+7,131).text("Age:",left+170,131).text("Patient's No:",left+230,131);doc.font("Helvetica").fontSize(8.2).text("________________",left+39,131).text(ageFromDob(patient.date_of_birth),left+195,131).text(patient.card_number||"—",left+292,131,{width:74});
- const parts=patient.full_name.trim().split(/\s+/);const surname=parts.shift()||"";const other=parts.join(" ");doc.font("Helvetica-Bold").fontSize(8.4).text("Surname:",left+7,158).text("Other name(s):",left+153,158);doc.font("Helvetica").fontSize(8.2).text(surname,left+55,158,{width:92}).text(other,left+224,158,{width:116});
+ const left=24,right=372,width=348;
+ const hospitalLogo=await loadHospitalLogo();let logoDisplayed=false;
+ if(hospitalLogo){try{doc.image(hospitalLogo,89,8,{fit:[218,54],align:"center",valign:"center"});logoDisplayed=true;}catch{/* Fall back to the built-in hospital mark if the uploaded image cannot be rendered. */}}
+ if(!logoDisplayed){drawHospitalMark(doc,31,25);doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(21).text("OMOLOLU HOSPITAL",75,24,{width:285,align:"center",characterSpacing:0.2});}
+ doc.fillColor("#27313A").font("Helvetica").fontSize(6.1).text(process.env.HOSPITAL_ADDRESS?.trim()||"The Beacon Plaza, Opposite Grandmart Store, Akobo Ojuirin, Ibadan, Oyo State, Nigeria",76,66,{width:286,align:"center"});
+ doc.font("Helvetica-Bold").fontSize(8.2).text("Tel: +234 806 748 9645, +234 803 377 0933",68,78,{width:294,align:"center"});doc.font("Helvetica").fontSize(7.2).text("Email: info@omololuhospital.com",68,90,{width:294,align:"center"});
+ doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(10).text("Prescription form",left,109,{width:180});doc.font("Helvetica-Bold").fontSize(9).text("Date:",260,109,{width:35});doc.font("Helvetica").fontSize(8.5).text(new Date(prescription.created_at).toLocaleDateString("en-NG"),294,109,{width:78});
+ doc.lineWidth(1).strokeColor("#333333").rect(left,131,width,445).stroke();doc.moveTo(left,160).lineTo(right,160).stroke();doc.moveTo(left,187).lineTo(right,187).stroke();
+ doc.font("Helvetica-Bold").fontSize(8.4).fillColor("#222222").text("Clinic:",left+7,141).text("Age:",left+170,141).text("Patient's No:",left+230,141);doc.font("Helvetica").fontSize(8.2).text("________________",left+39,141).text(ageFromDob(patient.date_of_birth),left+195,141).text(patient.card_number||"—",left+292,141,{width:74});
+ const parts=patient.full_name.trim().split(/\s+/);const surname=parts.shift()||"";const other=parts.join(" ");doc.font("Helvetica-Bold").fontSize(8.4).text("Surname:",left+7,168).text("Other name(s):",left+153,168);doc.font("Helvetica").fontSize(8.2).text(surname,left+55,168,{width:92}).text(other,left+224,168,{width:116});
  doc.save().fillColor("#D8DDE1").opacity(0.38).font("Times-Roman").fontSize(25).rotate(-43,{origin:[198,370]}).text("OMOLOLU HOSPITAL",52,360,{width:300,align:"center"}).restore();
- doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(9.4).text(prescription.medication_name,left+12,194,{width:width-24});let y=211;
+ doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(9.4).text(prescription.medication_name,left+12,204,{width:width-24});let y=221;
  const detail=(label:string,value:string|number|null)=>{if(value===null||value==="")return;doc.font("Helvetica-Bold").fontSize(8.2).fillColor("#303840").text(label+": ",left+12,y,{continued:true});doc.font("Helvetica").fontSize(8.2).fillColor("#20252B").text(String(value),{width:width-42,lineGap:2});y=doc.y+7;};
  detail("Dosage",prescription.dosage);detail("Route",prescription.route);detail("Frequency",prescription.frequency);detail("Duration",prescription.duration);detail("Quantity",prescription.quantity);detail("Refills",prescription.refills);detail("Instructions",prescription.instructions);
  doc.font("Helvetica").fontSize(7.4).fillColor("#333333").text("Take medication only as directed by the prescribing clinician.",left+12,Math.min(Math.max(y+12,430),515),{width:width-24});
