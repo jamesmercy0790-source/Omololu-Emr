@@ -9,11 +9,13 @@ export default function LoginPage() {
   const [setupMissing, setSetupMissing] = useState(false);
   const [hospitalLogoUrl,setHospitalLogoUrl]=useState<string|null>(null);
   const [unauthorized, setUnauthorized] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   useEffect(() => {
     // Read redirect flags after hydration; these values are browser-only URL state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSetupMissing(new URLSearchParams(window.location.search).get("setup") === "missing");
     setUnauthorized(new URLSearchParams(window.location.search).get("unauthorized") === "1");
+    setSessionExpired(new URLSearchParams(window.location.search).get("session") === "expired");
     fetch("/api/hospital/logo",{cache:"no-store"}).then(r=>r.json()).then(r=>{if(r.ok&&r.url)setHospitalLogoUrl(r.url);}).catch(()=>{});
   }, []);
   const [email, setEmail] = useState("");
@@ -53,7 +55,7 @@ export default function LoginPage() {
         <div className="login-icon"><LockKeyhole size={20}/></div>
         <h1>Staff sign in</h1>
         <p className="login-copy">Use your authorized hospital account to access patient records.</p>
-        {setupMissing && <div className="login-error">The application connection is not configured. Please contact the system administrator.</div>}{unauthorized && <div className="login-error">This account is not authorized for Omololu Health Desk.</div>}
+        {setupMissing && <div className="login-error">The application connection is not configured. Please contact the system administrator.</div>}{sessionExpired && <div className="login-error" role="alert">Your session expired. Sign in again to continue.</div>}{unauthorized && <div className="login-error">This account is not authorized for Omololu Health Desk.</div>}
         {error && <div className="login-error" role="alert">{error}</div>}
         <form onSubmit={submit} className="login-form" autoComplete="off">
           <label>Email address<input type="email" name="omololu-login-identity" autoComplete="off" autoCapitalize="none" spellCheck={false} readOnly={!credentialsEditable} onFocus={()=>setCredentialsEditable(true)} required value={email} onChange={event=>setEmail(event.target.value)} placeholder="name@hospital.com"/></label>
