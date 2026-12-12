@@ -92,20 +92,15 @@ export async function createPatientPdf(
     lines.forEach(line => doc.text(line, { indent: 8, lineGap: 2 }));
   };
 
-  let favicon: Buffer | null = null;
-  try {
-    const response = await fetch("https://omololuhospital.com/photo_2026-09-26_02-25-49.jpg", { cache: "no-store" });
-    if (response.ok) favicon = Buffer.from(await response.arrayBuffer());
-  } catch { /* Do not substitute a text logo when the official favicon cannot be reached. */ }
-  const letterheadTop = doc.y;
-  if (favicon) { try { doc.image(favicon, 54, letterheadTop + 2, { fit: [38, 38] }); } catch { favicon = null; } }
-  doc.fillColor(blue).font("Times-Bold").fontSize(25).text("OMOLOLU HOSPITAL", 96, letterheadTop + 1, { width: 445, align: "center" });
-  const hospitalAddress = "The Beacon Plaza, Opposite Grandmart Store, Akobo Ojuirin, Ibadan, Oyo State, Nigeria";
-  const contactLine = "+234 806 748 9645  |  +234 803 377 0933  |  info@omololuhospital.com";
-  doc.fillColor(muted).font("Helvetica").fontSize(8).text(hospitalAddress, 48, letterheadTop + 44, { width: 499, align: "center" });
-  doc.fillColor(blue).font("Helvetica").fontSize(8).text("Contact: " + contactLine, 48, letterheadTop + 56, { width: 499, align: "center" });
-  doc.moveTo(48, letterheadTop + 72).lineTo(547, letterheadTop + 72).lineWidth(1.5).strokeColor(blue).stroke();
-  doc.y = letterheadTop + 81;
+  doc.save();doc.rect(0,0,595.28,17).fill("#12377F");doc.rect(0,825,595.28,17).fill("#12377F");
+  doc.fillColor("#C92E36").font("Helvetica-Bold").fontSize(23).text("♥",34,34,{width:65,align:"center"});
+  doc.fillColor(blue).font("Times-Bold").fontSize(12).text("Omololu Hospital",25,62,{width:85,align:"center"}).fontSize(8).text("Quality healthcare for you",20,78,{width:95,align:"center"});
+  doc.fillColor(blue).font("Times-Bold").fontSize(14).text("OMOLOLU HOSPITAL",135,31,{width:330,align:"center"}).fontSize(13).text("AND DIAGNOSTIC SERVICES",135,47,{width:330,align:"center"});
+  doc.fillColor("#C92E36").font("Times-Bold").fontSize(10).text("Office of the Chief Medical Director",135,64,{width:330,align:"center"});
+  doc.fillColor(blue).font("Times-Bold").fontSize(10).text("Prof. & Dr. (Mrs.) Omololu-Aso",135,78,{width:330,align:"center"}).fontSize(9).text("B.Sc; M.Sc; MBChB; MPH; Ph.D (Ife)",135,91,{width:330,align:"center"});
+  doc.font("Helvetica-Bold").fontSize(9).text("RC: 3377575",475,80,{width:80,align:"center"});doc.moveTo(44,126).lineTo(551,126).lineWidth(.5).strokeColor("#B8C7D8").stroke();
+  doc.font("Times-Bold").fontSize(9).fillColor("#222222").text("Our Ref…………………………………… Your Ref……………………………………",40,134,{width:510});
+  doc.font("Times-Roman").fontSize(9).text(new Date().toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"}),390,149,{width:160,align:"right"});doc.restore();doc.y=178;
   doc.moveDown(0.8).fillColor("#182F42").font("Helvetica-Bold").fontSize(15).text(patient.full_name);
   doc.fillColor(muted).font("Helvetica").fontSize(9)
     .text("Patient card: " + patient.card_number + "     Generated: " + new Date().toLocaleString());

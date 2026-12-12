@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     duration: typeof body.duration === "string" ? body.duration.trim() : null,
     quantity: typeof body.quantity === "string" ? body.quantity.trim() : null,
     refills,
-    instructions: typeof body.instructions === "string" ? body.instructions.trim() : null,
+    instructions: typeof body.instructions === "string" ? body.instructions.trim().slice(0,12000).replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi,"").replace(/<(?!\/?(?:b|strong|u|i|em|p|div|br|ul|ol|li)\b)[^>]*>/gi,"").replace(/<(b|strong|u|i|em|p|div|br|ul|ol|li)\b[^>]*>/gi,"<$1>") : null,
   }).select("*").single();
   if (error || !data) return jsonError("Unable to save prescription.", 500);
   await writeAudit({ actorStaffId: staff.staff.id, action: "prescription.issued", entityType: "prescription", entityId: data.id, patientId });
