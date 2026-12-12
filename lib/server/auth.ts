@@ -23,40 +23,35 @@ export async function getStaffContext(): Promise<StaffContext | null> {
 
   if (error || !staff) return null;
 
-  const { data: claimsData } = await supabase.auth.getClaims();
-  const sessionId = claimsData?.claims?.session_id;
-  if (typeof sessionId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) return null;
-
-  const admin = createSupabaseAdminClient();
-  const now = Date.now();
-  // Sessions expire after 12 hours of total age. Activity does not shorten the session.
-  const absoluteLimit = 12;
-  const { data: session } = await admin.from("staff_sessions")
-    .select("session_id,started_at,last_seen_at")
-    .eq("session_id", sessionId)
-    .eq("auth_user_id", user.id)
-    .maybeSingle();
-
-  if (session) {
-    const ageMs = now - new Date(session.started_at).getTime();
-    if (!Number.isFinite(ageMs) || ageMs > absoluteLimit * 60 * 60_000) {
-      await admin.from("staff_sessions").delete().eq("session_id", sessionId);
-      await supabase.auth.signOut();
-      return null;
+  // Supabase's verified user session is the authentication authority. The
+  // staff_sessions table is only an activity log and must never invalidate a
+  // valid Supabase session when a refresh rotates the session_id or a logging
+  // write briefly fails.
+  try {
+    const { data: claimsData } = await supabase.auth.getClaims();
+    const sessionId = claimsData?.claims?.session_id;
+    if (typeof sessionId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+      const admin = createSupabaseAdminClient();
+      const now = new Date().toISOString();
+      const { data: session } = await admin.from("staff_sessions")
+        .select("session_id")
+        .eq("session_id", sessionId)
+        .eq("auth_user_id", user.id)
+        .maybeSingle();
+      if (session) {
+        await admin.from("staff_sessions").update({ last_seen_at: now }).eq("session_id", sessionId);
+      } else {
+        await admin.from("staff_sessions").upsert({
+          session_id: sessionId,
+          auth_user_id: user.id,
+          staff_id: staff.id,
+          started_at: now,
+          last_seen_at: now,
+        }, { onConflict: "session_id" });
+      }
     }
-    await admin.from("staff_sessions").update({ last_seen_at: new Date(now).toISOString() }).eq("session_id", sessionId);
-  } else {
-    const { error: sessionError } = await admin.from("staff_sessions").insert({
-      session_id: sessionId,
-      auth_user_id: user.id,
-      staff_id: staff.id,
-      started_at: new Date(now).toISOString(),
-      last_seen_at: new Date(now).toISOString(),
-    });
-    if (sessionError) {
-      const { data: concurrentSession } = await admin.from("staff_sessions").select("session_id").eq("session_id", sessionId).maybeSingle();
-      if (!concurrentSession) return null;
-    }
+  } catch {
+    // Activity logging is best-effort; it cannot interrupt clinical work.
   }
   return { supabase, user: { id: user.id, email: user.email }, staff };
 }
