@@ -37,10 +37,15 @@ export async function createPrescriptionPdf(supabase:SupabaseClient,id:string):P
  doc.font("Helvetica-Bold").fontSize(8.4).fillColor("#222222").text("Clinic:",left+7,141).text("Age:",left+170,141).text("Patient's No:",left+230,141);doc.font("Helvetica").fontSize(8.2).text("________________",left+39,141).text(ageFromDob(patient.date_of_birth),left+195,141).text(patient.card_number||"—",left+292,141,{width:74});
  const parts=patient.full_name.trim().split(/\s+/);const surname=parts.shift()||"";const other=parts.join(" ");doc.font("Helvetica-Bold").fontSize(8.4).text("Surname:",left+7,168).text("Other name(s):",left+153,168);doc.font("Helvetica").fontSize(8.2).text(surname,left+55,168,{width:92}).text(other,left+224,168,{width:116});
  doc.save().fillColor("#D8DDE1").opacity(0.38).font("Times-Roman").fontSize(25).rotate(-43,{origin:[198,370]}).text("OMOLOLU HOSPITAL",52,360,{width:300,align:"center"}).restore();
- doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(9.4).text(prescription.medication_name,left+12,204,{width:width-24});let y=221;
- const detail=(label:string,value:string|number|null)=>{if(value===null||value==="")return;doc.font("Helvetica-Bold").fontSize(8.2).fillColor("#303840").text(label+": ",left+12,y,{continued:true});doc.font("Helvetica").fontSize(8.2).fillColor("#20252B").text(String(value),{width:width-42,lineGap:2});y=doc.y+7;};
- detail("Dosage",prescription.dosage);detail("Route",prescription.route);detail("Frequency",prescription.frequency);detail("Duration",prescription.duration);detail("Quantity",prescription.quantity);detail("Refills",prescription.refills);detail("Instructions",prescription.instructions);
- doc.font("Helvetica").fontSize(7.4).fillColor("#333333").text("Take medication only as directed by the prescribing clinician.",left+12,Math.min(Math.max(y+12,430),515),{width:width-24});
+ const hasStructuredDetails=[prescription.dosage,prescription.route,prescription.frequency,prescription.duration,prescription.quantity].some(value=>value!==null&&value!=="");
+ if(!hasStructuredDetails&&prescription.instructions?.trim()){
+  doc.fillColor("#20252B").font("Helvetica").fontSize(8.6).text(prescription.instructions.trim(),left+12,204,{width:width-24,height:330,lineGap:3,paragraphGap:2,ellipsis:true});
+ }else{
+  doc.fillColor("#20252B").font("Helvetica-Bold").fontSize(9.4).text(prescription.medication_name,left+12,204,{width:width-24});let y=221;
+  const detail=(label:string,value:string|number|null)=>{if(value===null||value==="")return;doc.font("Helvetica-Bold").fontSize(8.2).fillColor("#303840").text(label+": ",left+12,y,{continued:true});doc.font("Helvetica").fontSize(8.2).fillColor("#20252B").text(String(value),{width:width-42,lineGap:2});y=doc.y+7;};
+  detail("Dosage",prescription.dosage);detail("Route",prescription.route);detail("Frequency",prescription.frequency);detail("Duration",prescription.duration);detail("Quantity",prescription.quantity);detail("Refills",prescription.refills);detail("Instructions",prescription.instructions);
+  doc.font("Helvetica").fontSize(7.4).fillColor("#333333").text("Take medication only as directed by the prescribing clinician.",left+12,Math.min(Math.max(y+12,430),515),{width:width-24});
+ }
  const fy=548;doc.strokeColor("#333333").lineWidth(0.7).moveTo(32,fy).lineTo(145,fy).stroke().moveTo(161,fy).lineTo(265,fy).stroke().moveTo(279,fy).lineTo(364,fy).stroke();doc.fillColor("#222222").font("Helvetica").fontSize(6.2).text("Full name of Physician",32,fy+5,{width:113,align:"center"}).text("Dr's Signature/GNO",161,fy+5,{width:104,align:"center"}).text("Pharmacist's Signature",279,fy+5,{width:85,align:"center"});
  doc.end();return {bytes:await complete,prescription,patient};
 }
