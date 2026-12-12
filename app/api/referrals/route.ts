@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
   const summary = typeof body?.summary === "string" ? body.summary.trim().slice(0,6000) : letterText.slice(0,6000);
   const diagnosis = typeof body?.diagnosis === "string" ? body.diagnosis.trim().slice(0,2000) : "";
   const urgency = typeof body?.urgency === "string" ? body.urgency : "routine";
-  if (!patientId || !facility || !reason || !summary) return jsonError("Patient, receiving facility, reason and clinical summary are required.");
+  if (!patientId || !letterText) return jsonError("Enter the referral letter before saving.");
   if (!["routine","urgent","emergency"].includes(urgency)) return jsonError("Choose a valid referral urgency.");
   const {data:patient,error} = await context.supabase.from("patients").select("id,full_name,card_number,date_of_birth,gender").eq("id",patientId).maybeSingle();
   if (error || !patient) return jsonError("Patient not found.",404);
@@ -56,25 +56,20 @@ export async function POST(request: NextRequest) {
     existingDocument=existing;
   }
   const referralMetadata={facility,recipient,reason,summary,diagnosis,urgency,...(rawLetterHtml?{letter_html:rawLetterHtml}:{}),...(approvalRequestId?{approval_request_id:approvalRequestId}:{})};
-  const doc = new PDFDocument({size:"A4",margin:42,info:{Title:"Referral Letter - "+patient.full_name,Author:"Omololu Hospital"}});
+  const doc = new PDFDocument({size:"A4",margin:0,info:{Title:"Referral Letter - "+patient.full_name,Author:"Omololu Hospital"}});
   const chunks:Buffer[]=[];
   const complete = new Promise<Buffer>((resolve,reject)=>{doc.on("data",(chunk:Buffer)=>chunks.push(Buffer.from(chunk)));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject);});
   drawOfficialLetterhead(doc);
-  doc.font("Helvetica").fontSize(10).fillColor("#243746").text("To: "+(recipient||"The attending clinician"));doc.text(facility);
-  doc.moveDown(.8).font("Helvetica-Bold").fontSize(11).text("RE: REFERRAL FOR "+patient.full_name.toUpperCase());
-  doc.font("Helvetica").fontSize(9).text("Patient card: "+patient.card_number+"    Date of birth: "+(patient.date_of_birth||"Not recorded")+"    Gender: "+(patient.gender||"Not recorded"));
-  doc.moveDown(.4).font("Helvetica-Bold").fontSize(9).text("Urgency: "+urgency.toUpperCase());if(diagnosis)doc.moveDown(.3).font("Helvetica-Bold").fontSize(9).text("Working diagnosis: "+diagnosis);
-  doc.moveDown(.7);if(rawLetterHtml)drawRichLetterBody(doc,rawLetterHtml);else{doc.font("Helvetica").fontSize(10).text(reason,{lineGap:3});doc.moveDown(.5).text(summary,{lineGap:3});}
-  doc.moveDown(1).font("Helvetica").fontSize(10).text("Thank you for assessing this patient and providing the necessary care. Kindly share your findings and recommendations with Omololu Hospital.");
-  doc.moveDown(1.2).font("Helvetica").fontSize(10).text("Yours faithfully,");doc.moveDown(.4).font("Times-Italic").fontSize(19).fillColor("#173B7B").text("O. Omololu-Aso");
-  doc.font("Helvetica-Bold").fontSize(10).fillColor("#243746").text("Dr. (Mrs.) O.O Omololu-Aso");doc.font("Helvetica").fontSize(9).text("Chief Medical Director");
+  doc.x=48;doc.y=215;doc.font("Helvetica").fontSize(10).fillColor("#243746");
+  if(rawLetterHtml)drawRichLetterBody(doc,rawLetterHtml);
+  else doc.text(letterText,{width:499,lineGap:3});
   doc.end();
   const bytes=await complete;
   const key="patients/"+patientId+"/documents/"+crypto.randomUUID()+"_referral.pdf";
   const client=getR2Client();
   await client.send(new PutObjectCommand({Bucket:getR2BucketName(),Key:key,Body:bytes,ContentType:"application/pdf",ContentLength:bytes.byteLength}));
   const documentFields={
-    patient_id:patientId,document_type:"Referral Letter",description:"Referral to "+facility+" ("+urgency+")",metadata:referralMetadata,
+    patient_id:patientId,document_type:"Referral Letter",description:"Referral Letter",metadata:referralMetadata,
     storage_key:key,original_file_name:patient.full_name.replace(/[^a-z0-9-_]+/gi,"_")+"_referral_letter.pdf",
     content_type:"application/pdf",file_size_bytes:bytes.byteLength,uploaded_by:context.staff.id,
     review_status:"approved",reviewed_by:context.staff.id,reviewed_at:new Date().toISOString(),review_note:null
