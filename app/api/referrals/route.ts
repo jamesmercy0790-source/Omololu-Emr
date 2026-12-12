@@ -31,7 +31,8 @@ export async function POST(request: NextRequest) {
   const facility = typeof body?.facility === "string" ? body.facility.trim().slice(0,180) : "";
   const recipient = typeof body?.recipient === "string" ? body.recipient.trim().slice(0,180) : "";
   const rawLetterHtml=typeof body?.letter_html==="string"?safeLetterHtml(body.letter_html):"";
-  const letterText=letterPlainText(rawLetterHtml);\n  const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0,3000) : letterText.slice(0,3000);
+  const letterText=letterPlainText(rawLetterHtml);
+  const reason = typeof body?.reason === "string" ? body.reason.trim().slice(0,3000) : letterText.slice(0,3000);
   const summary = typeof body?.summary === "string" ? body.summary.trim().slice(0,6000) : letterText.slice(0,6000);
   const diagnosis = typeof body?.diagnosis === "string" ? body.diagnosis.trim().slice(0,2000) : "";
   const urgency = typeof body?.urgency === "string" ? body.urgency : "routine";
