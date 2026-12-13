@@ -182,10 +182,9 @@ function LetterheadEditor({value,onChange}:{value:string;onChange:(html:string)=
    <button type="button" title="Bold (Ctrl+B)" onMouseDown={e=>e.preventDefault()} onClick={()=>command("bold")}><strong>B</strong></button>
    <button type="button" title="Italic" onMouseDown={e=>e.preventDefault()} onClick={()=>command("italic")}><em>I</em></button>
    <button type="button" title="Underline (Ctrl+U)" onMouseDown={e=>e.preventDefault()} onClick={()=>command("underline")}><u>U</u></button>
-   <span>Type directly on the A4 letterhead. Tab indents · Ctrl+B bold · Ctrl+U underline.</span>
+   <span>Type your referral letter here. Tab indents · Ctrl+B bold · Ctrl+U underline.</span>
   </div>
   <div className="official-letter-page" dir="ltr">
-   <img className="official-letter-background" src="/omololu-letterhead.svg" alt=""/>
    <div ref={editor} className="official-letter-writing" contentEditable suppressContentEditableWarning role="textbox" aria-label="Referral letter writing area" aria-multiline="true" spellCheck onInput={e=>onChange(e.currentTarget.innerHTML)} onKeyDown={keyDown}/>
   </div>
  </div>;

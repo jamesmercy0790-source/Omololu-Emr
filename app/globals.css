@@ -273,7 +273,10 @@
 .official-letter-toolbar button{width:36px;height:34px;border:1px solid #d5e0e9;border-radius:6px;background:#fff;color:#173b7b;font-size:14px}
 .official-letter-toolbar span{font-size:11px;color:#61778b}
 .official-letter-page{position:relative;width:100%;max-width:794px;aspect-ratio:210/297;margin:0 auto;background:#fff;overflow:hidden;box-shadow:0 3px 15px rgba(20,40,60,.14)}
-.official-letter-background{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;user-select:none}
-.official-letter-writing{position:absolute;left:8%;right:8%;top:25%;bottom:22.5%;box-sizing:border-box;min-height:0;padding:0;overflow-y:auto;outline:none;border:0;background:transparent;color:#111;font:14px/1.55 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;unicode-bidi:plaintext}
+.official-letter-background{display:none}
+.official-letter-writing{position:absolute;left:8%;right:8%;top:5%;bottom:5%;box-sizing:border-box;min-height:0;padding:0;overflow-y:auto;outline:none;border:0;background:#fff;color:#111;font:14px/1.55 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;unicode-bidi:plaintext}
 .official-letter-writing:empty:before{content:"";display:none}
 @media(max-width:760px){.official-letter-page{width:100%}.official-letter-writing{font-size:12px;line-height:1.45}}
+
+/* Temporary neutral referral page until the replacement official letterhead is supplied. */
+.official-letter-page{border:1px solid #d5dde5;}

@@ -11,32 +11,7 @@ export const dynamic = "force-dynamic";
 
 function safeLetterHtml(input:string){return input.slice(0,30000).replace(/<(script|style|iframe|object)[^>]*>[\s\S]*?<\/\1>/gi,"").replace(/<\/?(?!p\b|br\b|strong\b|b\b|u\b|em\b|i\b|ul\b|ol\b|li\b|div\b)[^>]*>/gi,"").replace(/<(p|br|strong|b|u|em|i|ul|ol|li|div)\b[^>]*>/gi,"<$1>");}
 function letterPlainText(html:string){return html.replace(/<br\s*\/?\s*>/gi,"\n").replace(/<\/(p|div|li)>/gi,"\n").replace(/<[^>]*>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/[ \t]+/g," ").replace(/\n\s+/g,"\n").trim();}
-function drawOfficialLetterhead(doc:InstanceType<typeof PDFDocument>){
- doc.save();
- doc.rect(0,0,595.28,17).fill("#12377f");doc.rect(0,825,595.28,17).fill("#12377f");
- doc.save().fillColor("#12377f").moveTo(435,17).lineTo(595,17).lineTo(595,88).lineTo(490,88).closePath().fill();
- doc.moveTo(435,33).lineTo(490,88).lineTo(545,33).moveTo(490,17).lineTo(545,72).lineTo(595,17).lineWidth(1).strokeColor("#fff").stroke().restore();
- doc.save().lineWidth(2).strokeColor("#377e82");
- doc.moveTo(43,43).lineTo(43,60).bezierCurveTo(43,78,72,78,72,60).lineTo(72,43).stroke();
- doc.moveTo(43,43).bezierCurveTo(32,35,31,52,42,54).moveTo(72,43).bezierCurveTo(83,35,84,52,73,54).stroke();
- doc.moveTo(57,74).lineTo(57,83).bezierCurveTo(57,92,70,94,74,87).stroke();doc.circle(78,86,5).stroke();doc.restore();
- doc.save().fillColor("#d32626").font("Times-Bold").fontSize(11).text("Omololu",77,42,{width:75,align:"center"}).fillColor("#173b7b").text("Hospital",77,55,{width:75,align:"center"}).font("Times-Bold").fontSize(9).text("Quality healthcare for you",25,91,{width:115,align:"center"}).restore();
- doc.fillColor("#173b7b").font("Times-Bold").fontSize(14).text("OMOLOLU HOSPITAL",135,62,{width:330,align:"center"});
- doc.fontSize(13).text("AND DIAGNOSTIC",135,78,{width:330,align:"center"});doc.text("SERVICES",135,94,{width:330,align:"center"});
- doc.fillColor("#c52d35").fontSize(11).text("Office of the Chief Medical Director",135,112,{width:330,align:"center"});
- doc.fillColor("#173b7b").fontSize(11).text("Prof. & Dr. (Mrs.) Omololu-Aso",135,127,{width:330,align:"center"});
- doc.fontSize(10).text("B.Sc; M.Sc; MBChB; MPH; Ph.D (Ife)",135,142,{width:330,align:"center"});
- doc.font("Times-Bold").fontSize(11).text("RC: 3377575",475,92,{width:90,align:"center"});
- doc.fillColor("#111").font("Times-Bold").fontSize(10).text("Our Ref……………………………………………… Your Ref…………………………………………………………",36,178,{width:525});
- doc.font("Times-Roman").fontSize(10).text("3rd December, 2026",420,195,{width:140,align:"right"});
- doc.fillColor("#111").font("Times-Roman").fontSize(11).text("Yours faithfully,",36,675);
- doc.save().strokeColor("#4768b2").lineWidth(1.8).moveTo(42,695).bezierCurveTo(52,672,66,705,81,686).bezierCurveTo(96,670,108,712,127,687).bezierCurveTo(143,674,153,702,174,687).stroke().restore();
- doc.fillColor("#111").font("Times-Roman").fontSize(11).text("Dr. (Mrs.) O.O Omololu-Aso",36,711);
- doc.text("Chief Medical Director",36,725);
- doc.fillColor("#173b7b").font("Times-Bold").fontSize(8.7).text("The beacon plaza, opposite CPM Int’l IELTS branch office, Akobo Oju-Irin, Ibadan, Oyo State,",36,790,{width:520});
- doc.text("Nigeria.  +234-806-748-9645; omololuaso@gmail.com; info@omololuhospital.com",36,803,{width:520});
- doc.restore();doc.x=48;doc.y=215;
-}
+
 function drawRichLetterBody(doc:InstanceType<typeof PDFDocument>,html:string){const tokens=html.match(/<[^>]+>|[^<]+/g)||[];let bold=false,underline=false,italic=false;for(const token of tokens){const tag=token.toLowerCase();if(tag.startsWith("<strong")||tag.startsWith("<b")){bold=true;continue;}if(tag.startsWith("</strong")||tag.startsWith("</b")){bold=false;continue;}if(tag.startsWith("<u")){underline=true;continue;}if(tag.startsWith("</u")){underline=false;continue;}if(tag.startsWith("<em")||tag.startsWith("<i")){italic=true;continue;}if(tag.startsWith("</em")||tag.startsWith("</i")){italic=false;continue;}if(tag.startsWith("<br")||tag.startsWith("</p")||tag.startsWith("</div")||tag.startsWith("</li")){doc.text("",{continued:false});continue;}if(token.startsWith("<"))continue;const text=token.replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'");if(text)doc.font(bold?(italic?"Helvetica-BoldOblique":"Helvetica-Bold"):(italic?"Helvetica-Oblique":"Helvetica")).fontSize(10).fillColor("#243746").text(text,{continued:true,underline,lineGap:3});}doc.text("",{continued:false});}
 
 export async function POST(request: NextRequest) {
@@ -84,8 +59,7 @@ export async function POST(request: NextRequest) {
   const doc = new PDFDocument({size:"A4",margin:0,info:{Title:"Referral Letter - "+patient.full_name,Author:"Omololu Hospital"}});
   const chunks:Buffer[]=[];
   const complete = new Promise<Buffer>((resolve,reject)=>{doc.on("data",(chunk:Buffer)=>chunks.push(Buffer.from(chunk)));doc.on("end",()=>resolve(Buffer.concat(chunks)));doc.on("error",reject);});
-  drawOfficialLetterhead(doc);
-  doc.x=48;doc.y=215;doc.font("Helvetica").fontSize(10).fillColor("#243746");
+  doc.x=48;doc.y=48;doc.font("Helvetica").fontSize(10).fillColor("#243746");
   if(rawLetterHtml)drawRichLetterBody(doc,rawLetterHtml);
   else doc.text(letterText,{width:499,lineGap:3});
   if(doc.y>660)return jsonError("This referral letter is too long for the single-page A4 letterhead. Shorten the text and try again.");
