@@ -287,7 +287,7 @@ export default function HealthDesk() {
   }
   const setValue=(key:string,value:string)=>{setForm(current=>({...current,[key]:value}));if(key==="diagnosis_name"){if(value.trim().length>1)api("/api/diagnoses?q="+encodeURIComponent(value)).then(r=>setDiagnosisSuggestions(r.diagnoses??[])).catch(()=>setDiagnosisSuggestions([]));else setDiagnosisSuggestions([]);}};
   const refreshPatients=useCallback(async()=>{const r=await api("/api/patients?limit=200");setPatients(r.patients??[]);},[]);
-  async function refreshAppointments(date=appointmentDate,mode=calendarMode){const [year,month,day]=date.split("-").map(Number);const endDate=new Date(Date.UTC(year,month-1,day+(mode==="week"?7:1)));const endParts=new Intl.DateTimeFormat("en-CA",{timeZone:"UTC",year:"numeric",month:"2-digit",day:"2-digit"}).format(endDate);const startIso=hospitalDateTimeToUtcIso(date+"T00:00");const endIso=hospitalDateTimeToUtcIso(endParts+"T00:00");const r=await api("/api/appointments?from="+encodeURIComponent(startIso)+"&to="+encodeURIComponent(endIso));setAppointments(r.appointments??[]);}
+  async function refreshAppointments(date=appointmentDate,mode=calendarMode){const [year,month,day]=date.split("-").map(Number);const endDate=new Date(Date.UTC(year,month-1,day+(mode==="week"?7:1)));const endParts=endDate.toISOString().slice(0,10);const startIso=hospitalDateTimeToUtcIso(date+"T00:00");const endIso=hospitalDateTimeToUtcIso(endParts+"T00:00");const r=await api("/api/appointments?from="+encodeURIComponent(startIso)+"&to="+encodeURIComponent(endIso));setAppointments(r.appointments??[]);}
   function changeAppointmentDate(date:string){setAppointmentDate(date);refreshAppointments(date,calendarMode).catch(()=>notify("Unable to load appointments for this date."));}
   function changeCalendarMode(mode:"day"|"week"){setCalendarMode(mode);refreshAppointments(appointmentDate,mode).catch(()=>notify("Unable to load the selected calendar view."));}
   useEffect(()=>{const poll=window.setInterval(()=>{refreshAppointments(appointmentDate,calendarMode).catch(()=>{});},30000);return()=>window.clearInterval(poll);},[appointmentDate,calendarMode]);
@@ -567,7 +567,7 @@ export default function HealthDesk() {
 
 
   async function downloadPrescription(id:string,name:string){
-    try{const response=await fetch("/api/prescriptions/"+id,{cache:"no-store"});if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Prescription export failed.");}const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name.replace(/[^a-z0-9-_]+/gi,"_")+"_prescription.pdf";document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1500);notify("Prescription PDF generated.");}
+    try{const response=await fetch("/api/prescriptions/"+id,{cache:"no-store"});if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"Prescription export failed.");}const blob=await response.blob();const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=name.replace(/[^a-z0-9-_]+/gi,"_")+"_prescription.pdf";document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30000);notify("Prescription PDF generated.");}
     catch(e){notify(e instanceof Error?e.message:"Unable to export prescription.");}
   }
 
@@ -584,7 +584,7 @@ export default function HealthDesk() {
       const response=await fetch("/api/records/export",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({patient_id:selectedPatient.id}),cache:"no-store"});
       if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||"PDF export failed.");}
       const blob=await response.blob();const url=URL.createObjectURL(blob);const link=document.createElement("a");
-      link.href=url;link.download=selectedPatient.full_name.replace(/[^a-z0-9-_]+/gi,"_")+"_medical_record.pdf";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1500);notify("Medical record PDF generated.");
+      link.href=url;link.download=selectedPatient.full_name.replace(/[^a-z0-9-_]+/gi,"_")+"_medical_record.pdf";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30000);notify("Medical record PDF generated.");
     }catch(error){notify(error instanceof Error?error.message:"Unable to export the medical record.");}
   }
 
