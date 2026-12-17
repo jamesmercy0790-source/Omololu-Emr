@@ -6,7 +6,7 @@ export type StaffRole = "doctor" | "associate_doctor" | "pharmacy_staff" | "reco
 export type StaffContext = {
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
   user: { id: string; email?: string };
-  staff: { id: string; full_name: string; email: string; role: StaffRole; is_active: boolean; is_primary_doctor: boolean };
+  staff: { id: string; full_name: string; email: string; role: StaffRole; is_active: boolean; is_primary_doctor: boolean; phone: string|null; qualifications: string|null; signature: string|null };
 };
 
 export async function getStaffContext(): Promise<StaffContext | null> {
@@ -16,7 +16,7 @@ export async function getStaffContext(): Promise<StaffContext | null> {
 
   const { data: staff, error } = await supabase
     .from("staff_profiles")
-    .select("id,full_name,email,role,is_active,is_primary_doctor")
+    .select("id,full_name,email,role,is_active,is_primary_doctor,phone,qualifications,signature")
     .eq("auth_user_id", user.id)
     .eq("is_active", true)
     .maybeSingle();
