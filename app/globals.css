@@ -283,3 +283,5 @@
 
 /* QA fixes: preserve horizontal access to dense clinical tables and structured prescription fields. */
 .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.data-table{min-width:720px}.record-tabs{max-width:100%;overscroll-behavior-x:contain}.open-patient-tabs,.patient-open-tabs{max-width:100%;overscroll-behavior-x:contain}.prescription-editor-wrap{display:none!important}
+
+.autocomplete-suggestions{display:grid;gap:4px;margin-top:6px;padding:6px;border:1px solid #d7e2ee;border-radius:10px;background:#fff;max-height:220px;overflow:auto;box-shadow:0 8px 20px rgba(20,45,75,.08)}.autocomplete-suggestions button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:9px 10px;border:0;border-radius:7px;background:#f8fbfe;color:#18324b;text-align:left;cursor:pointer}.autocomplete-suggestions button:hover{background:#eaf3fb}.autocomplete-suggestions button small{color:#62788e;white-space:nowrap}
