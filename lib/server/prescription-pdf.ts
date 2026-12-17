@@ -8,7 +8,8 @@ import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 type PrescriptionRow={id:string;patient_id:string;prescribed_by:string;created_at:string;medication_name:string;dosage:string|null;route:string|null;frequency:string|null;duration:string|null;quantity:number|null;refills:number;instructions:string|null};
 type PatientRow={id:string;full_name:string;card_number:string;date_of_birth:string|null;gender:string|null;phone:string|null};
-function ageFromDob(dob:string|null){if(!dob)return "—";const birth=new Date(dob);if(Number.isNaN(birth.getTime()))return "—";const now=new Date();let age=now.getFullYear()-birth.getFullYear();if(now.getMonth()<birth.getMonth()||(now.getMonth()===birth.getMonasync function loadHospitalLogo():Promise<Buffer|null>{
+function ageFromDob(dob:string|null){if(!dob)return "—";const birth=new Date(dob);if(Number.isNaN(birth.getTime()))return "—";const now=new Date();let age=now.getFullYear()-birth.getFullYear();if(now.getMonth()<birth.getMonth()||(now.getMonth()===birth.getMonth()&&now.getDate()<birth.getDate()))age--;return age>=0?String(age):"—";}
+async function loadHospitalLogo():Promise<Buffer|null>{
  try{
   const admin=createSupabaseAdminClient();
   const {data,error}=await admin.from("hospital_branding").select("logo_storage_key").eq("id",1).maybeSingle();
