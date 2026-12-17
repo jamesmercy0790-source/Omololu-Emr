@@ -280,6 +280,3 @@
 
 /* Temporary neutral referral page until the replacement official letterhead is supplied. */
 .official-letter-page{border:1px solid #d5dde5;}
-
-/* QA fixes: make dense clinical tables horizontally scrollable without clipping columns. */
-.table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin}.data-table{min-width:720px}.record-tabs{max-width:100%;overscroll-behavior-x:contain}.open-patient-tabs,.patient-open-tabs{max-width:100%;overscroll-behavior-x:contain}
