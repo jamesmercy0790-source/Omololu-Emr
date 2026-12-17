@@ -1,4 +1,6 @@
 import "server-only";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import PDFDocument from "pdfkit";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -6,19 +8,24 @@ import { getR2BucketName, getR2Client } from "@/lib/server/r2";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 type PrescriptionRow={id:string;patient_id:string;prescribed_by:string;created_at:string;medication_name:string;dosage:string|null;route:string|null;frequency:string|null;duration:string|null;quantity:number|null;refills:number;instructions:string|null};
 type PatientRow={id:string;full_name:string;card_number:string;date_of_birth:string|null;gender:string|null;phone:string|null};
-function ageFromDob(dob:string|null){if(!dob)return "—";const birth=new Date(dob);if(Number.isNaN(birth.getTime()))return "—";const now=new Date();let age=now.getFullYear()-birth.getFullYear();if(now.getMonth()<birth.getMonth()||(now.getMonth()===birth.getMonth()&&now.getDate()<birth.getDate()))age--;return age>=0?String(age):"—";}
-async function loadHospitalLogo():Promise<Buffer|null>{
+function ageFromDob(dob:string|null){if(!dob)return "—";const birth=new Date(dob);if(Number.isNaN(birth.getTime()))return "—";const now=new Date();let age=now.getFullYear()-birth.getFullYear();if(now.getMonth()<birth.getMonth()||(now.getMonth()===birth.getMonasync function loadHospitalLogo():Promise<Buffer|null>{
  try{
   const admin=createSupabaseAdminClient();
   const {data,error}=await admin.from("hospital_branding").select("logo_storage_key").eq("id",1).maybeSingle();
   const key=data?.logo_storage_key;
-  if(error||typeof key!=="string"||!key.startsWith("hospital/branding/"))return null;
-  const object=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:key}));
-  if(!object.Body||!["image/jpeg","image/png"].includes(object.ContentType??"")||(object.ContentLength??0)>5*1024*1024)return null;
-  const bytes=await object.Body.transformToByteArray();
-  if(bytes.byteLength<1||bytes.byteLength>5*1024*1024)return null;
-  return Buffer.from(bytes);
- }catch{return null;}
+  if(!error&&typeof key==="string"&&key.startsWith("hospital/branding/")){
+   const object=await getR2Client().send(new GetObjectCommand({Bucket:getR2BucketName(),Key:key}));
+   if(object.Body&&["image/jpeg","image/png"].includes(object.ContentType??"")&&(object.ContentLength??0)<=5*1024*1024){
+    const bytes=await object.Body.transformToByteArray();
+    if(bytes.byteLength>0&&bytes.byteLength<=5*1024*1024)return Buffer.from(bytes);
+   }
+  }
+ }catch{}
+ try{
+  const bytes=await readFile(path.join(process.cwd(),"public","omololu-hospital-logo.png"));
+  if(bytes.byteLength>0&&bytes.byteLength<=5*1024*1024)return bytes;
+ }catch{}
+ return null;
 }
 function drawHospitalMark(doc:PDFKit.PDFDocument,x:number,y:number){doc.save().lineWidth(2.1).strokeColor("#253C4C");doc.path("M "+(x+19)+" "+(y+31)+" C "+(x+10)+" "+(y+24)+", "+(x+1)+" "+(y+18)+", "+(x+4)+" "+(y+10)+" C "+(x+7)+" "+(y+2)+", "+(x+17)+" "+(y+3)+", "+(x+20)+" "+(y+11)+" C "+(x+25)+" "+(y+1)+", "+(x+37)+" "+(y+3)+", "+(x+38)+" "+(y+13)+" C "+(x+39)+" "+(y+20)+", "+(x+29)+" "+(y+27)+", "+(x+19)+" "+(y+31)).stroke();doc.moveTo(x+5,y+17).lineTo(x+12,y+17).lineTo(x+16,y+11).lineTo(x+21,y+23).lineTo(x+26,y+15).lineTo(x+33,y+15).stroke();doc.restore();}
 function drawPrescriptionRichText(doc:PDFKit.PDFDocument,html:string,x:number,y:number,width:number){doc.x=x;doc.y=y;const tokens=html.match(/<[^>]+>|[^<]+/g)||[];let bold=false,underline=false,italic=false;for(const token of tokens){const tag=token.toLowerCase();if(tag.startsWith("<strong")||tag.startsWith("<b")){bold=true;continue;}if(tag.startsWith("</strong")||tag.startsWith("</b")){bold=false;continue;}if(tag.startsWith("<u")){underline=true;continue;}if(tag.startsWith("</u")){underline=false;continue;}if(tag.startsWith("<em")||tag.startsWith("<i")){italic=true;continue;}if(tag.startsWith("</em")||tag.startsWith("</i")){italic=false;continue;}if(tag.startsWith("<br")||tag.startsWith("</p")||tag.startsWith("</div")||tag.startsWith("</li")){doc.text("",{continued:false});continue;}if(token.startsWith("<"))continue;const text=token.replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'");if(text)doc.font(bold?(italic?"Helvetica-BoldOblique":"Helvetica-Bold"):(italic?"Helvetica-Oblique":"Helvetica")).fontSize(8.6).fillColor("#20252B").text(text,{width,continued:true,underline,lineGap:3});}doc.text("",{continued:false});}
