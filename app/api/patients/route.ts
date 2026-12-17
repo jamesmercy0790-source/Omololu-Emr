@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const search = request.nextUrl.searchParams.get("q")?.trim();
   const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get("limit") || 100), 1), 200);
   let query = context.supabase.from("patients")
-    .select(context.staff.role==="pharmacy_staff"?"id,card_number,full_name,date_of_birth,gender,phone,status":"id,card_number,category,family_group_id,family_suffix,family_relationship,full_name,date_of_birth,gender,phone,email,address,occupation,marital_status,blood_group,genotype,insurance_provider,insurance_number,emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,status,created_at,updated_at")
+    .select(context.staff.role==="pharmacy_staff"?"id,card_number,full_name,date_of_birth,gender,phone,status":"id,card_number,category,family_group_id,family_suffix,family_relationship,full_name,date_of_birth,gender,phone,email,address,occupation,marital_status,blood_group,genotype,insurance_provider,insurance_number,emergency_contact_name,emergency_contact_relationship,emergency_contact_phone,notes,status,created_at,updated_at")
     .order("created_at", { ascending: false }).limit(limit);
   if (search) {
     const safe = search.replace(/[,%()]/g, " ").trim();
