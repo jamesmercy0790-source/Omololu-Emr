@@ -280,6 +280,3 @@
 
 /* Temporary neutral referral page until the replacement official letterhead is supplied. */
 .official-letter-page{border:1px solid #d5dde5;}
-
-/* Structured prescriptions replace the legacy freehand editor in the entry form. */
-.prescription-editor-wrap{display:none!important}
